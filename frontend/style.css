@@ -1,0 +1,351 @@
+/* =========================================
+   BASE STYLES & VARIABLES (Premium Glassmorphism)
+========================================= */
+:root {
+    --primary-color: #2dd4bf; /* Modern vibrant teal */
+    --primary-hover: #14b8a6;
+    --bg-glass: rgba(15, 23, 42, 0.82); /* Dark frosted glass */
+    --border-glass: rgba(255, 255, 255, 0.12);
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+    --card-bg: rgba(30, 41, 59, 0.75);
+    --radius: 20px;
+    --shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.7);
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: 'Plus Jakarta Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    min-height: 100vh;
+    /* Uses your local campus photo blended with a dark gradient overlay */
+    background: linear-gradient(rgba(2, 6, 23, 0.88), rgba(15, 23, 42, 0.92)), 
+                url('images/campus.jpg') no-repeat center center fixed;
+    background-size: cover;
+    color: var(--text-main);
+    line-height: 1.5;
+    padding: 2rem 1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+/* =========================================
+   LAYOUT & CONTAINERS
+========================================= */
+header {
+    text-align: center;
+    margin-bottom: 2.5rem;
+    padding-top: 10px;
+    max-width: 800px;
+}
+
+header h1 {
+    font-size: 2.25rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    background: linear-gradient(to right, #2dd4bf, #38bdf8);
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 0.5rem;
+}
+
+header p {
+    color: var(--text-muted);
+    font-size: 1rem;
+}
+
+/* Glassmorphism Card Style for Sections */
+.search-box, 
+.availability-box, 
+.map-container {
+    background: var(--bg-glass);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    padding: 2rem;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    margin-bottom: 2rem;
+    width: 100%;
+    max-width: 800px;
+    border: 1px solid var(--border-glass);
+}
+
+h2 {
+    font-size: 1.35rem;
+    font-weight: 600;
+    margin-bottom: 0.75rem;
+    color: var(--text-main);
+    border-bottom: 1px solid var(--border-glass);
+    padding-bottom: 0.75rem;
+}
+
+/* Section descriptions */
+.search-box > p,
+.availability-box > p,
+.map-container > p {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    margin-bottom: 1.5rem;
+}
+
+/* =========================================
+   FORM CONTROLS (Dropdowns & Inputs)
+========================================= */
+label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+    margin-top: 1.2rem;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+select, input[type="text"], input[type="time"] {
+    width: 100%;
+    padding: 0.85rem 1rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    font-size: 0.95rem;
+    background-color: rgba(30, 41, 59, 0.75);
+    color: var(--text-main);
+    transition: all 0.2s ease;
+    outline: none;
+}
+
+select:focus, input[type="text"]:focus, input[type="time"]:focus {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.2);
+    background-color: rgba(30, 41, 59, 0.95);
+}
+
+optgroup {
+    background: #0f172a;
+    color: var(--primary-color);
+    font-weight: bold;
+}
+
+/* =========================================
+   BUTTONS
+========================================= */
+button {
+    width: 100%;
+    background: linear-gradient(135deg, #0d9488, #0f766e);
+    color: white;
+    border: none;
+    padding: 0.95rem 20px;
+    margin-top: 1.5rem;
+    font-size: 1rem;
+    font-weight: 600;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 4px 12px rgba(13, 148, 136, 0.3);
+}
+
+button:hover {
+    background: linear-gradient(135deg, #14b8a6, #0d9488);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(13, 148, 136, 0.5);
+}
+
+button:active {
+    transform: scale(0.98);
+}
+
+/* Specific button overrides matching your layout IDs */
+#locateMeBtn {
+    background: #3b82f6 !important;
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3) !important;
+    margin-top: 0.75rem !important;
+}
+
+#locateMeBtn:hover {
+    background: #2563eb !important;
+}
+
+#checkAvailabilityButton {
+    background: linear-gradient(135deg, #6366f1, #4f46e5) !important;
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3) !important;
+}
+
+/* =========================================
+   RESULTS & MAP
+========================================= */
+#result, #availabilityResult {
+    margin-top: 1.25rem;
+    padding: 1rem;
+    background-color: rgba(15, 23, 42, 0.6);
+    border-left: 4px solid var(--primary-color);
+    border-radius: 8px;
+    font-size: 0.95rem;
+    color: var(--text-main);
+    border-top: 1px solid var(--border-glass);
+    border-right: 1px solid var(--border-glass);
+    border-bottom: 1px solid var(--border-glass);
+}
+
+#map {
+    height: 400px;
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid var(--border-glass);
+    margin-top: 1rem;
+    z-index: 1;
+}
+
+/* =========================================
+   MOBILE RESPONSIVENESS
+========================================= */
+@media (max-width: 600px) {
+    body {
+        padding: 10px;
+    }
+    
+    header h1 {
+        font-size: 1.75rem;
+    }
+    
+    .search-box, .availability-box, .map-container {
+        padding: 1.25rem;
+    }
+    
+    #map {
+        height: 320px;
+    }
+}
+
+/* =========================================
+   UI ANIMATIONS & INTERACTIONS
+========================================= */
+
+@keyframes slideUpFade {
+    0% {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+body {
+    animation: slideUpFade 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.search-box, 
+.availability-box, 
+.map-container {
+    transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.search-box:hover, 
+.availability-box:hover, 
+.map-container:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+    border-color: rgba(45, 212, 191, 0.3);
+}
+
+select, input[type="text"], input[type="time"] {
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* =========================================
+   TOP NAVIGATION BAR & TAB SYSTEM
+========================================= */
+
+.top-nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 70px;
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 2rem;
+    z-index: 1000;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.nav-brand {
+    font-size: 1.1rem;
+    font-weight: 700;
+    background: linear-gradient(to right, #2dd4bf, #38bdf8);
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.nav-links {
+    display: flex;
+    gap: 1rem;
+}
+
+.nav-btn {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--text-muted);
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    margin-top: 0 !important;
+    width: auto !important;
+}
+
+.nav-btn:hover {
+    color: var(--text-main);
+    border-color: rgba(45, 212, 191, 0.4);
+    background: rgba(45, 212, 191, 0.05);
+}
+
+.nav-btn.active {
+    background: linear-gradient(135deg, #0d9488, #0f766e);
+    color: white;
+    border-color: transparent;
+    box-shadow: 0 4px 12px rgba(13, 148, 136, 0.4);
+}
+
+/* Tab Content Visibility Switcher */
+.tab-content {
+    display: none;
+    width: 100%;
+    max-width: 800px;
+    animation: slideUpFade 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+/* Adjust body padding to account for fixed navbar */
+body {
+    padding-top: 90px !important;
+}
+
+/* =========================================
+   3D TILT INTERACTIVE EFFECT
+========================================= */
+.search-box, 
+.availability-box, 
+.map-container {
+    transform-style: preserve-3d;
+    perspective: 1000px;
+    transition: transform 0.1s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
