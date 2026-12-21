@@ -1,3 +1,5 @@
+const { resolve } = require("path");
+
 const API_BASE = "https://smart-campus-backend-liew.onrender.com/api";
 
 // =====================================
@@ -417,6 +419,27 @@ roomType.addEventListener("change", function() {
 // 13. CHECK ROOM AVAILABILITY
 // =====================================
 
+const PERIOD_WINDOWS = [
+    { id: 1, start: "09:00", end: "09:55" },
+    { id: 2, start: "09:55", end: "10:50" },
+    { id: 3, start: "11:10", end: "12:05" },
+    { id: 4, start: "12:05", end: "13:00" },
+    { id: 5, start: "13:45", end: "14:40" },
+    { id: 6, start: "14:40", end: "15:35" },
+    { id: 7, start: "15:35", end: "16:30" }
+];
+
+function resolvePeriodStart(timeStr, dayStr) {
+    if (timetableData?.sections) {
+        for (const secKey in timetableData.sections) {
+            const daySched = timetableData.sections[secKey]?.schedule?.[dayStr];
+            if (daySched && daySched[timeStr]) return timeStr;
+        }
+    }
+    const match = PERIOD_WINDOWS.find(p => timeStr >= p.start && timeStr < p.end);
+    return match ? match.start : timeStr;
+}
+
 checkAvailabilityButton.addEventListener("click", function() {
     const selectedType = roomType.value;
     const selectedRoom = customRoom.value.trim() || roomSelect.value;
@@ -445,7 +468,7 @@ checkAvailabilityButton.addEventListener("click", function() {
         const sectionData = sections[secKey];
         if (sectionData.schedule && sectionData.schedule[selectedDay]) {
             const daySchedule = sectionData.schedule[selectedDay];
-            const timeSlot = daySchedule[selectedTime]; 
+            const timeSlot = daySchedule[resolvePeroidStart(selectedTime, selectedDay)]; 
 
             if (timeSlot) {
                 if (timeSlot.type === "theory" && timeSlot.room === selectedRoom) {

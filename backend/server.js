@@ -2,118 +2,242 @@ const express = require("express");
 const cors = require("cors");
 const fs = require("fs");
 const path = require("path");
+const bcrypt = require("bcryptjs");
+const jwt = require("jsonwebtoken");
 const { MongoClient } = require("mongodb");
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-// MongoDB connection
-const MONGO_URI = "mongodb+srv://jayanthsr1085_db_user:JTjgdYb9vObt8oDh@cluster0.0twcdpu.mongodb.net/smart_campus";
+const MONGO_URI = process.env.MONGO_URI || "mongodb+srv://jayanthsr1085_db_user:JTjgdYb9vObt8oDh@cluster0.0twcdpu.mongodb.net/smart_campus";
 const DATABASE_NAME = "smart_campus";
+const JWT_SECRET = process.env.JWT_SECRET || "dr_ait_secret_2026";
 
 const client = new MongoClient(MONGO_URI);
 let db;
 
-// Connect to MongoDB in the background so the app never exits early
-client.connect().then(() => {
+const PERIOD_SLOTS = [
+    { id: 1, start: "09:00", end: "09:55" },
+    { id: 2, start: "09:55", end: "10:50" },
+    { id: 3, start: "11:10", end: "12:05" },
+    { id: 4, start: "12:05", end: "13:00" },
+    { id: 5, start: "13:45", end: "14:40" },
+    { id: 6, start: "14:40", end: "15:35" },
+    { id: 7, start: "15:35", end: "16:30" }
+];
+
+// Two-period continuous lab blocks
+const LAB_BLOCKS = {
+    "1-2": ["09:00", "09:55"],
+    "3-4": ["11:10", "12:05"],
+    "5-6": ["13:45", "14:40"],
+    "6-7": ["14:40", "15:35"]
+};
+
+function normalizePhone(phone = "") {
+    return String(phone).replace(/[^\d+]/g, "");
+}
+
+async function seedTimetableIfEmpty() {
+    const col = db.collection("timetable_config");
+    const existing = await col.findOne({ _id: "active_timetable" });
+    if (!existing) {
+        const timetablePath = path.join(__dirname, "..", "data", "timetable.json");
+        const fallbackPath = path.join(__dirname, "data", "timetable.json");
+        const fileToRead = fs.existsSync(timetablePath) ? timetablePath : fallbackPath;
+        const initialData = JSON.parse(fs.readFileSync(fileToRead, "utf8"));
+        await col.insertOne({ _id: "active_timetable", ...initialData });
+    }
+}
+
+async function ensureAdminDoc() {
+    const col = db.collection("admin_config");
+    let admin = await col.findOne({ _id: "timetable_admin" });
+    if (!admin) {
+        const passwordHash = await bcrypt.hash(process.env.ADMIN_INITIAL_PASSWORD || "DrAIT@2026", 10);
+        admin = {
+            _id: "timetable_admin",
+            passwordHash,
+            resetOtp: null,
+            otpExpiresAt: null
+        };
+        await col.insertOne(admin);
+    }
+    return admin;
+}
+
+function requireAdmin(req, res, next) {
+    const auth = req.headers.authorization || "";
+    const token = auth.startsWith("Bearer ") ? auth.slice(7) : null;
+    if (!token) return res.status(401).json({ status: "error", message: "Admin login required." });
+    try {
+        req.admin = jwt.verify(token, JWT_SECRET);
+        next();
+    } catch {
+        return res.status(401).json({ status: "error", message: "Session expired. Please log in again." });
+    }
+}
+
+client.connect().then(async () => {
     db = client.db(DATABASE_NAME);
-    console.log("MongoDB connected successfully!");
+    await seedTimetableIfEmpty();
+    await ensureAdminDoc();
+    console.log("MongoDB connected & timetable seeded!");
 }).catch(error => {
     console.error("MongoDB connection failed:", error.message);
 });
 
-// Home route
-app.get("/", (req, res) => {
-    res.send("Smart Campus Navigation Backend is Running!");
-});
+app.get("/", (req, res) => res.send("Smart Campus Navigation Backend is Running!"));
+app.get("/api/health", (req, res) => res.json({ status: "success", message: "Backend is working properly" }));
 
-// Health check
-app.get("/api/health", (req, res) => {
-    res.json({
-        status: "success",
-        message: "Backend is working properly"
-    });
-});
-
-// Get timetable
-app.get("/api/timetable", (req, res) => {
+// Public timetable read (used by index.html & admin.html)
+app.get("/api/timetable", async (req, res) => {
     try {
-        const timetablePath = path.join(__dirname, "data", "timetable.json");
-        const timetableData = JSON.parse(fs.readFileSync(timetablePath, "utf8"));
-        res.json({
-            status: "success",
-            data: timetableData
-        });
+        if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
+        const doc = await db.collection("timetable_config").findOne({ _id: "active_timetable" });
+        res.json({ status: "success", data: doc });
     } catch (error) {
-        console.error("Timetable error:", error.message);
-        res.status(500).json({
-            status: "error",
-            message: "Unable to load timetable"
-        });
+        res.status(500).json({ status: "error", message: "Unable to load timetable" });
     }
 });
 
-// Get campus graph for A* routing
 app.get("/api/graph", (req, res) => {
     try {
-        const graphPath = path.join(__dirname, "data", "campus-graph.json");
-        const graphData = JSON.parse(fs.readFileSync(graphPath, "utf8"));
-        res.json({
-            status: "success",
-            data: graphData
-        });
+        const rootGraph = path.join(__dirname, "..", "data", "campus-graph.json");
+        const localGraph = path.join(__dirname, "data", "campus-graph.json");
+        const graphData = JSON.parse(fs.readFileSync(fs.existsSync(rootGraph) ? rootGraph : localGraph, "utf8"));
+        res.json({ status: "success", data: graphData });
     } catch (error) {
-        console.error("Graph error:", error.message);
-        res.status(500).json({
-            status: "error",
-            message: "Unable to load campus graph"
-        });
+        res.status(500).json({ status: "error", message: "Unable to load campus graph" });
     }
 });
 
-// Get campus locations from MongoDB
 app.get("/api/locations", async (req, res) => {
     try {
-        if (!db) {
-            return res.status(500).json({ status: "error", message: "Database connecting..." });
-        }
+        if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
         const locations = await db.collection("locations").find({}).toArray();
-        res.json({
-            status: "success",
-            data: locations
-        });
+        res.json({ status: "success", data: locations });
     } catch (error) {
-        console.error("Location error:", error.message);
-        res.status(500).json({
-            status: "error",
-            message: "Unable to fetch locations"
-        });
+        res.status(500).json({ status: "error", message: "Unable to fetch locations" });
     }
 });
 
-// Get rooms from MongoDB
 app.get("/api/rooms", async (req, res) => {
     try {
-        if (!db) {
-            return res.status(500).json({ status: "error", message: "Database connecting..." });
-        }
+        if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
         const rooms = await db.collection("rooms").find({}).toArray();
-        res.json({
-            status: "success",
-            data: rooms
-        });
+        res.json({ status: "success", data: rooms });
     } catch (error) {
-        console.error("Room error:", error.message);
-        res.status(500).json({
-            status: "error",
-            message: "Unable to fetch rooms"
-        });
+        res.status(500).json({ status: "error", message: "Unable to fetch rooms" });
     }
 });
 
-// Start server immediately so Render stays running
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
+// Admin Login
+app.post("/api/admin/login", async (req, res) => {
+    const admin = await ensureAdminDoc();
+    const ok = await bcrypt.compare(req.body.password || "", admin.passwordHash);
+    if (!ok) return res.status(401).json({ status: "error", message: "Invalid password." });
+
+    const token = jwt.sign({ role: "admin" }, JWT_SECRET, { expiresIn: "4h" });
+    res.json({ status: "success", token });
 });
+
+// Single-Number OTP Request
+app.post("/api/admin/request-reset", async (req, res) => {
+    const allowedPhone = normalizePhone(process.env.ADMIN_RECOVERY_PHONE || "");
+    const submittedPhone = normalizePhone(req.body.phone || "");
+
+    if (!allowedPhone || submittedPhone !== allowedPhone) {
+        return res.status(403).json({ status: "error", message: "Access denied. Only the single registered number can reset the password." });
+    }
+
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    await db.collection("admin_config").updateOne(
+        { _id: "timetable_admin" },
+        { $set: { resetOtp: otp, otpExpiresAt: Date.now() + 5 * 60 * 1000 } }
+    );
+
+    console.log(`[ADMIN OTP for ${allowedPhone}]: ${otp}`);
+    res.json({ status: "success", message: "OTP generated for the authorized recovery number (valid 5 min)." });
+});
+
+// Confirm OTP & Set New Password
+app.post("/api/admin/reset-password", async (req, res) => {
+    const allowedPhone = normalizePhone(process.env.ADMIN_RECOVERY_PHONE || "");
+    if (!allowedPhone || normalizePhone(req.body.phone || "") !== allowedPhone) {
+        return res.status(403).json({ status: "error", message: "Unauthorized number." });
+    }
+
+    const admin = await ensureAdminDoc();
+    if (!admin.resetOtp || admin.resetOtp !== String(req.body.otp || "").trim() || Date.now() > admin.otpExpiresAt) {
+        return res.status(400).json({ status: "error", message: "Invalid or expired OTP." });
+    }
+
+    if (!req.body.newPassword || req.body.newPassword.length < 6) {
+        return res.status(400).json({ status: "error", message: "Password must be at least 6 characters." });
+    }
+
+    const passwordHash = await bcrypt.hash(req.body.newPassword, 10);
+    await db.collection("admin_config").updateOne(
+        { _id: "timetable_admin" },
+        { $set: { passwordHash, resetOtp: null, otpExpiresAt: null } }
+    );
+
+    res.json({ status: "success", message: "Password updated! You can now log in." });
+});
+
+// Create or Modify Theory Period OR 2-Period Continuous Lab Block
+app.put("/api/admin/timetable/slot", requireAdmin, async (req, res) => {
+    try {
+        const { section, day, slotType, periodStart, labBlock, subject, room, batches } = req.body;
+        const col = db.collection("timetable_config");
+        const doc = await col.findOne({ _id: "active_timetable" });
+        const secSchedule = doc.sections[section].schedule[day] || (doc.sections[section].schedule[day] = {});
+
+        if (slotType === "theory") {
+            const slot = PERIOD_SLOTS.find(p => p.start === periodStart);
+            if (!slot) return res.status(400).json({ status: "error", message: "Invalid period start time." });
+            secSchedule[slot.start] = { type: "theory", subject, room };
+        } else {
+            const pair = LAB_BLOCKS[labBlock];
+            if (!pair) return res.status(400).json({ status: "error", message: "Lab block must be 1-2, 3-4, 5-6, or 6-7." });
+            pair.forEach(startTime => {
+                secSchedule[startTime] = { type: "lab", batches };
+            });
+        }
+
+        await col.updateOne({ _id: "active_timetable" }, { $set: { sections: doc.sections } });
+        const updated = await col.findOne({ _id: "active_timetable" });
+        res.json({ status: "success", data: updated });
+    } catch (error) {
+        res.status(400).json({ status: "error", message: error.message });
+    }
+});
+
+// Delete Theory Period OR Both Periods of a Lab Block
+app.delete("/api/admin/timetable/slot", requireAdmin, async (req, res) => {
+    try {
+        const { section, day, startTime, labBlock } = req.body;
+        const col = db.collection("timetable_config");
+        const doc = await col.findOne({ _id: "active_timetable" });
+        const secSchedule = doc.sections[section]?.schedule?.[day];
+
+        if (secSchedule) {
+            if (labBlock && LAB_BLOCKS[labBlock]) {
+                LAB_BLOCKS[labBlock].forEach(t => delete secSchedule[t]);
+            } else if (startTime) {
+                delete secSchedule[startTime];
+            }
+            await col.updateOne({ _id: "active_timetable" }, { $set: { sections: doc.sections } });
+        }
+
+        const updated = await col.findOne({ _id: "active_timetable" });
+        res.json({ status: "success", data: updated });
+    } catch (error) {
+        res.status(400).json({ status: "error", message: error.message });
+    }
+});
+
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => console.log(`Server is running on port ${PORT}`));

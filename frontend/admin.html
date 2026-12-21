@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Timetable Admin | Dr. AIT</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .admin-wrap { width: 100%; max-width: 920px; }
+        .hidden { display: none !important; }
+        .row-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+        .btn-secondary { background: #334155 !important; box-shadow: none !important; }
+        .slot-card { background: rgba(15,23,42,0.65); border: 1px solid var(--border-glass); border-radius: 12px; padding: 1rem; margin-top: 0.75rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+        .mini-btn { width: auto !important; margin-top: 0 !important; padding: 0.5rem 0.9rem !important; font-size: 0.85rem !important; }
+    </style>
+</head>
+<body>
+    <nav class="top-nav">
+        <div class="nav-brand">Dr. AIT Timetable Admin</div>
+        <div class="nav-links">
+            <a class="nav-btn" href="index.html" style="text-decoration:none;">← Back to Campus App</a>
+        </div>
+    </nav>
+
+    <main class="admin-wrap">
+        <!-- 1. LOGIN -->
+        <section id="loginPanel" class="search-box">
+            <h2>Admin Login</h2>
+            <p>Enter password to create, edit, or delete theory periods and 2-period lab blocks.</p>
+            <label for="adminPassword">Password</label>
+            <input type="password" id="adminPassword" placeholder="Enter admin password">
+            <button onclick="login()">Unlock Timetable Editor</button>
+            <button class="btn-secondary" onclick="togglePanels('resetPanel')">Forgot Password? (Single-Number OTP)</button>
+            <p id="loginMsg" style="margin-top:1rem;"></p>
+        </section>
+
+        <!-- 2. SINGLE-NUMBER PASSWORD RESET -->
+        <section id="resetPanel" class="search-box hidden">
+            <h2>Reset Password</h2>
+            <p>Only the single registered recovery number can request a reset OTP.</p>
+            <label for="recoveryPhone">Registered Phone Number</label>
+            <input type="tel" id="recoveryPhone" placeholder="+91XXXXXXXXXX">
+            <button onclick="requestOtp()">Send OTP</button>
+
+            <div id="otpStep" class="hidden">
+                <label for="otpInput">6-Digit OTP</label>
+                <input type="text" id="otpInput" placeholder="Enter OTP">
+                <label for="newPassword">New Password</label>
+                <input type="password" id="newPassword" placeholder="At least 6 characters">
+                <button onclick="confirmReset()">Update Password</button>
+            </div>
+            <button class="btn-secondary" onclick="togglePanels('loginPanel')">Back to Login</button>
+            <p id="resetMsg" style="margin-top:1rem;"></p>
+        </section>
+
+        <!-- 3. TIMETABLE EDITOR -->
+        <section id="editorPanel" class="availability-box hidden">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
+                <h2>Create / Modify Timetable</h2>
+                <button class="mini-btn btn-secondary" onclick="logout()">Logout</button>
+            </div>
+
+            <div class="row-2">
+                <div>
+                    <label for="sec">Section</label>
+                    <select id="sec" onchange="renderDaySlots()">
+                        <option value="A">Section A</option>
+                        <option value="B">Section B</option>
+                        <option value="C">Section C</option>
+                        <option value="D">Section D</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="day">Day</label>
+                    <select id="day" onchange="renderDaySlots()">
+                        <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+                        <option>Thursday</option><option>Friday</option><option>Saturday</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="slotType">Slot Type</label>
+                    <select id="slotType" onchange="toggleSlotInputs()">
+                        <option value="theory">Theory (1 Period)</option>
+                        <option value="lab">Lab (2 Continuous Periods)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="theoryInputs" class="row-2">
+                <div>
+                    <label for="periodStart">Period</label>
+                    <select id="periodStart">
+                        <option value="09:00">Period 1 (09:00 - 09:55)</option>
+                        <option value="09:55">Period 2 (09:55 - 10:50)</option>
+                        <option value="11:10">Period 3 (11:10 - 12:05)</option>
+                        <option value="12:05">Period 4 (12:05 - 13:00)</option>
+                        <option value="13:45">Period 5 (13:45 - 14:40)</option>
+                        <option value="14:40">Period 6 (14:40 - 15:35)</option>
+                        <option value="15:35">Period 7 (15:35 - 16:30)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="subject">Subject</label>
+                    <input type="text" id="subject" placeholder="e.g. CN, CGIP, RMIPR">
+                </div>
+                <div>
+                    <label for="theoryRoom">Classroom</label>
+                    <input type="text" id="theoryRoom" placeholder="e.g. C326">
+                </div>
+            </div>
+
+            <div id="labInputs" class="hidden">
+                <div class="row-2">
+                    <div>
+                        <label for="labBlock">2-Period Continuous Lab Block</label>
+                        <select id="labBlock">
+                            <option value="1-2">Periods 1–2 (09:00 - 10:50)</option>
+                            <option value="3-4">Periods 3–4 (11:10 - 13:00)</option>
+                            <option value="5-6">Periods 5–6 (13:45 - 15:35)</option>
+                            <option value="6-7">Periods 6–7 (14:40 - 16:30)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row-2">
+                    <div><label>Batch 1 Code (e.g. A1)</label><input type="text" id="b1Code" placeholder="A1"></div>
+                    <div><label>Batch 1 Lab Room</label><input type="text" id="b1Room" placeholder="C117"></div>
+                    <div><label>Batch 2 Code (e.g. A2)</label><input type="text" id="b2Code" placeholder="A2"></div>
+                    <div><label>Batch 2 Lab Room</label><input type="text" id="b2Room" placeholder="C108"></div>
+                </div>
+            </div>
+
+            <button onclick="saveSlot()">Save / Update Slot</button>
+            <p id="editorMsg" style="margin-top:0.75rem;"></p>
+
+            <h3 style="margin-top:2rem;">Current Slots for Selected Section & Day</h3>
+            <div id="slotList"></div>
+        </section>
+    </main>
+
+    <script>
+        const API_BASE = "https://smart-campus-backend-liew.onrender.com/api";
+        let timetableDoc = null;
+
+        function token() { return sessionStorage.getItem("aitAdminToken"); }
+        function togglePanels(id) {
+            ["loginPanel", "resetPanel", "editorPanel"].forEach(p => document.getElementById(p).classList.add("hidden"));
+            document.getElementById(id).classList.remove("hidden");
+        }
+        function toggleSlotInputs() {
+            const isLab = document.getElementById("slotType").value === "lab";
+            document.getElementById("theoryInputs").classList.toggle("hidden", isLab);
+            document.getElementById("labInputs").classList.toggle("hidden", !isLab);
+        }
+
+        async function login() {
+            const password = document.getElementById("adminPassword").value;
+            const res = await fetch(`${API_BASE}/admin/login`, {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password })
+            });
+            const data = await res.json();
+            if (!res.ok) return (document.getElementById("loginMsg").textContent = data.message);
+            sessionStorage.setItem("aitAdminToken", data.token);
+            togglePanels("editorPanel");
+            await loadTimetable();
+        }
+
+        async function requestOtp() {
+            const phone = document.getElementById("recoveryPhone").value;
+            const res = await fetch(`${API_BASE}/admin/request-reset`, {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone })
+            });
+            const data = await res.json();
+            document.getElementById("resetMsg").textContent = data.message;
+            if (res.ok) document.getElementById("otpStep").classList.remove("hidden");
+        }
+
+        async function confirmReset() {
+            const phone = document.getElementById("recoveryPhone").value;
+            const otp = document.getElementById("otpInput").value;
+            const newPassword = document.getElementById("newPassword").value;
+            const res = await fetch(`${API_BASE}/admin/reset-password`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ phone, otp, newPassword })
+            });
+            const data = await res.json();
+            document.getElementById("resetMsg").textContent = data.message;
+            if (res.ok) setTimeout(() => togglePanels("loginPanel"), 1000);
+        }
+
+        function logout() { sessionStorage.removeItem("aitAdminToken"); location.reload(); }
+
+        async function loadTimetable() {
+            const res = await fetch(`${API_BASE}/timetable`);
+            const json = await res.json();
+            timetableDoc = json.data;
+            renderDaySlots();
+        }
+
+        async function saveSlot() {
+            const slotType = document.getElementById("slotType").value;
+            const payload = {
+                section: document.getElementById("sec").value,
+                day: document.getElementById("day").value,
+                slotType,
+                periodStart: document.getElementById("periodStart").value,
+                subject: document.getElementById("subject").value.trim(),
+                room: document.getElementById("theoryRoom").value.trim(),
+                labBlock: document.getElementById("labBlock").value,
+                batches: {}
+            };
+            const b1 = document.getElementById("b1Code").value.trim();
+            const r1 = document.getElementById("b1Room").value.trim();
+            const b2 = document.getElementById("b2Code").value.trim();
+            const r2 = document.getElementById("b2Room").value.trim();
+            if (b1 && r1) payload.batches[b1] = r1;
+            if (b2 && r2) payload.batches[b2] = r2;
+
+            const res = await fetch(`${API_BASE}/admin/timetable/slot`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token()}` },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (res.status === 401) return logout();
+            document.getElementById("editorMsg").textContent = data.message || "Saved!";
+            if (data.data) { timetableDoc = data.data; renderDaySlots(); }
+        }
+
+        async function deleteSlot(startTime) {
+            const res = await fetch(`${API_BASE}/admin/timetable/slot`, {
+                method: "DELETE",
+                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token()}` },
+                body: JSON.stringify({
+                    section: document.getElementById("sec").value,
+                    day: document.getElementById("day").value,
+                    startTime
+                })
+            });
+            const data = await res.json();
+            if (res.status === 401) return logout();
+            if (data.data) { timetableDoc = data.data; renderDaySlots(); }
+        }
+
+        function renderDaySlots() {
+            if (!timetableDoc) return;
+            const sec = document.getElementById("sec").value;
+            const day = document.getElementById("day").value;
+            const daySchedule = timetableDoc.sections?.[sec]?.schedule?.[day] || {};
+            const entries = Object.entries(daySchedule).sort((a, b) => a[0].localeCompare(b[0]));
+
+            document.getElementById("slotList").innerHTML = entries.length ? entries.map(([time, slot]) => `
+                <div class="slot-card">
+                    <div>
+                        <strong>${time}</strong> — ${slot.type.toUpperCase()}
+                        ${slot.type === "theory"
+                            ? `(${slot.subject} @ ${slot.room})`
+                            : `(${Object.entries(slot.batches || {}).map(([b, r]) => `${b}→${r}`).join(", ")})`}
+                    </div>
+                    <button class="mini-btn" onclick="deleteSlot('${time}')">Delete</button>
+                </div>
+            `).join("") : "<p>No slots configured for this day.</p>";
+        }
+
+        if (token()) { togglePanels("editorPanel"); loadTimetable(); }
+    </script>
+</body>
+</html>
