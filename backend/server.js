@@ -135,67 +135,120 @@ app.get("/api/rooms", async (req, res) => {
 
 // Admin Login
 app.post("/api/admin/login", async (req, res) => {
-    const admin = await ensureAdminDoc();
-    const ok = await bcrypt.compare(req.body.password || "", admin.passwordHash);
-    if (!ok) return res.status(401).json({ status: "error", message: "Invalid password." });
+    try {
+        if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
+        const admin = await ensureAdminDoc();
+        const ok = await bcrypt.compare(req.body.password || "", admin.passwordHash);
+        if (!ok) return res.status(401).json({ status: "error", message: "Invalid password." });
 
-    const token = jwt.sign({ role: "admin" }, JWT_SECRET, { expiresIn: "4h" });
-    res.json({ status: "success", token });
+        const token = jwt.sign({ role: "admin" }, JWT_SECRET, { expiresIn: "4h" });
+        res.json({ status: "success", token });
+    } catch (error) {
+        console.error("Login error:", error);
+        res.status(500).json({ status: "error", message: "Server error during login." });
+    }
 });
 
 // Single-Number OTP Request
 app.post("/api/admin/request-reset", async (req, res) => {
-  try {
-    const incomingPhone = normalizePhone(req.body.phone);
-    const allowedPhone = normalizePhone(process.env.ADMIN_RECOVERY_PHONE);
+    try {
+        if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
 
-    if (!allowedPhone || incomingPhone !== allowedPhone) {
-      return res.status(403).json({
-        status: "error",
-        message: "Unauthorized phone number. Only the registered recovery number can request an OTP."
-      });
+        const incomingPhone = normalizePhone(req.body.phone);
+        const allowedPhone = normalizePhone(process.env.ADMIN_RECOVERY_PHONE);
+
+        if (!allowedPhone || incomingPhone !== allowedPhone) {
+            return res.status(403).json({
+                status: "error",
+                message: "Unauthorized phone number. Only the registered recovery number can request an OTP."
+            });
+        }
+
+        if (!process.env.FAST2SMS_API_KEY) {
+            return res.status(500).json({
+                status: "error",
+                message: "FAST2SMS_API_KEY is missing on Render."
+            });
+        }
+
+        const otp = String(Math.floor(100000 + Math.random() * 900000));
+        const otpExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+        await ensureAdminDoc();
+        await db.collection("admin_config").updateOne(
+            { _id: "timetable_admin" },
+            { $set: { resetOtp: otp, otpExpiresAt } }
+        );
+
+        const tenDigitPhone = allowedPhone.replace(/^\+91/, "");
+        const smsRes = await fetch("https://www.fast2sms.com/dev/bulkV2", {
+            method: "POST",
+            headers: {
+                "authorization": process.env.FAST2SMS_API_KEY,
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                route: "q",
+                message: `Your Dr. AIT Smart Campus Admin OTP is ${otp}. Valid for 5 minutes.`,
+                numbers: tenDigitPhone
+            })
+        });
+
+        const smsData = await smsRes.json();
+        if (!smsRes.ok || !smsData.return) {
+            console.error("Fast2SMS error:", smsData);
+            return res.status(500).json({
+                status: "error",
+                message: smsData.message || "Failed to send SMS OTP. Check Render logs."
+            });
+        }
+
+        res.json({
+            status: "success",
+            message: "OTP sent to your registered phone number (valid for 5 minutes)."
+        });
+    } catch (error) {
+        console.error("OTP request error:", error);
+        res.status(500).json({ status: "error", message: "Server error while sending OTP." });
     }
+});
 
-    const otp = String(Math.floor(100000 + Math.random() * 900000));
-    const otpExpiresAt = new Date(Date.now() + 5 * 60 * 1000);
+// Verify OTP & Reset Admin Password
+app.post("/api/admin/reset-password", async (req, res) => {
+    try {
+        if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
 
-    await AdminConfig.findOneAndUpdate(
-      { key: "primary_admin" },
-      { otp, otpExpiresAt },
-      { upsert: true, new: true }
-    );
+        const incomingPhone = normalizePhone(req.body.phone);
+        const allowedPhone = normalizePhone(process.env.ADMIN_RECOVERY_PHONE);
+        const otp = String(req.body.otp || "").trim();
+        const newPassword = String(req.body.newPassword || "");
 
-    const tenDigitPhone = allowedPhone.replace(/^\+91/, "");
-    const smsRes = await fetch("https://www.fast2sms.com/dev/bulkV2", {
-      method: "POST",
-      headers: {
-        "authorization": process.env.FAST2SMS_API_KEY,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        route: "q",
-        message: `Your Dr. AIT Smart Campus Admin OTP is ${otp}. Valid for 5 minutes.`,
-        numbers: tenDigitPhone
-      })
-    });
+        if (!allowedPhone || incomingPhone !== allowedPhone) {
+            return res.status(403).json({ status: "error", message: "Unauthorized phone number." });
+        }
+        if (newPassword.length < 6) {
+            return res.status(400).json({ status: "error", message: "Password must be at least 6 characters." });
+        }
 
-    const smsData = await smsRes.json();
-    if (!smsRes.ok || !smsData.return) {
-      console.error("Fast2SMS error:", smsData);
-      return res.status(500).json({
-        status: "error",
-        message: "Failed to send SMS OTP. Check Render logs."
-      });
+        const admin = await ensureAdminDoc();
+        if (!admin.resetOtp || admin.resetOtp !== otp) {
+            return res.status(400).json({ status: "error", message: "Invalid OTP." });
+        }
+        if (!admin.otpExpiresAt || new Date() > new Date(admin.otpExpiresAt)) {
+            return res.status(400).json({ status: "error", message: "OTP expired. Request a new one." });
+        }
+
+        const passwordHash = await bcrypt.hash(newPassword, 10);
+        await db.collection("admin_config").updateOne(
+            { _id: "timetable_admin" },
+            { $set: { passwordHash, resetOtp: null, otpExpiresAt: null } }
+        );
+
+        res.json({ status: "success", message: "Password updated! You can now log in." });
+    } catch (error) {
+        console.error("Reset password error:", error);
+        res.status(500).json({ status: "error", message: "Server error while resetting password." });
     }
-
-    res.json({
-      status: "success",
-      message: "OTP sent to your registered phone number (valid for 5 minutes)."
-    });
-  } catch (error) {
-    console.error("OTP request error:", error);
-    res.status(500).json({ status: "error", message: "Server error while sending OTP." });
-  }
 });
 
 // Create or Modify Theory Period OR 2-Period Continuous Lab Block
