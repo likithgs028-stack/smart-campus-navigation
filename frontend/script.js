@@ -1,6 +1,6 @@
 const { resolve } = require("path");
 
-const API_BASE = "https://smart-campus-backend-liew.onrender.com/api";
+const API_BASE = "https://smart-campus-backend-kul3.onrender.com/api";
 
 // =====================================
 // 1. HTML ELEMENTS
