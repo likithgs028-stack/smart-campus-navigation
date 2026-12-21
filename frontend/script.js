@@ -1,5 +1,3 @@
-const { resolve } = require("path");
-
 const API_BASE = "https://smart-campus-backend-kul3.onrender.com/api";
 
 // =====================================
@@ -468,7 +466,7 @@ checkAvailabilityButton.addEventListener("click", function() {
         const sectionData = sections[secKey];
         if (sectionData.schedule && sectionData.schedule[selectedDay]) {
             const daySchedule = sectionData.schedule[selectedDay];
-            const timeSlot = daySchedule[resolvePeroidStart(selectedTime, selectedDay)]; 
+            const timeSlot = daySchedule[resolvePeriodStart(selectedTime, selectedDay)]; 
 
             if (timeSlot) {
                 if (timeSlot.type === "theory" && timeSlot.room === selectedRoom) {
