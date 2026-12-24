@@ -144,6 +144,9 @@ const map = L.map("map").setView(
     17
 );
 
+const routePane = map.createPane("routePane");
+routePane.style.zIndex = 450;
+
 L.tileLayer(
     "https://tile.openstreetmap.de/{z}/{x}/{y}.png",
     {
@@ -151,7 +154,6 @@ L.tileLayer(
         maxZoom: 19
     }
 ).addTo(map);
-
 
 // =====================================
 // 6. COLLEGE MARKER
