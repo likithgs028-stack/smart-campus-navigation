@@ -7,6 +7,7 @@ const API_BASE = "https://smart-campus-backend-kul3.onrender.com/api";
 const startLocation = document.getElementById("startLocation");
 const endLocation = document.getElementById("endLocation");
 const navigateButton = document.getElementById("navigateButton");
+const showLiveToDestRoute = document.getElementById("showLiveToDestRoute");
 const result = document.getElementById("result");
 
 const roomType = document.getElementById("roomType");
@@ -103,11 +104,15 @@ const campusLocations = [
 
 let databaseLocations = [];
 let allRooms = [];
-let timetableData = null; 
+let timetableData = null;
 
 const locationMarkers = new Map();
 let campusGraph = null;
 let currentRouteLine = null;
+let liveRouteLine = null;
+let lastRouteSummaryHtml = "";
+let activeDestinationName = "";
+let latestUserCoords = null;
 
 // =====================================
 // 4. HTML SECURITY
@@ -221,20 +226,15 @@ async function loadLocations() {
 // =====================================
 
 function findMapLocation(databaseName) {
-    const name = databaseName.toLowerCase();
+    const name = String(databaseName || "").toLowerCase();
     const aliases = {
-        "central library": "Library",
-        "college canteen": "Canteen"
+        "central library": "Central Library",
+        "college canteen": "college Canteen"
     };
 
-    if (aliases[name]) {
-        return campusLocations.find(function(location) {
-            return location.name === aliases[name];
-        });
-    }
-
+    const resolvedName = aliases[name] || name;
     return campusLocations.find(function(location) {
-        return location.name.toLowerCase() === name;
+        return location.name.toLowerCase() === resolvedName;
     });
 }
 
@@ -249,6 +249,72 @@ function heuristic(nodeA, nodeB) {
     return map.distance([locA.lat, locA.lng], [locB.lat, locB.lng]);
 }
 
+function getLiveToDestinationInfo() {
+    if (!activeDestinationName) return null;
+    const destLoc = findMapLocation(activeDestinationName);
+    if (!destLoc) return null;
+
+    if (!showLiveToDestRoute || !showLiveToDestRoute.checked) {
+        if (liveRouteLine) {
+            map.removeLayer(liveRouteLine);
+            liveRouteLine = null;
+        }
+        return { disabled: true, destName: destLoc.name };
+    }
+
+    if (!latestUserCoords) {
+        return { waitingForGps: true, destName: destLoc.name };
+    }
+
+    const fromLatLng = [latestUserCoords.lat, latestUserCoords.lng];
+    const toLatLng = [destLoc.lat, destLoc.lng];
+    const latlngs = [fromLatLng, toLatLng];
+
+    if (liveRouteLine) {
+        liveRouteLine.setLatLngs(latlngs);
+    } else {
+        liveRouteLine = L.polyline(latlngs, {
+            color: "#0284c7",
+            weight: 4,
+            opacity: 0.9,
+            dashArray: "8, 8"
+        }).addTo(map);
+    }
+
+    const distanceMeters = Math.round(map.distance(fromLatLng, toLatLng));
+    const walkMinutes = Math.max(1, Math.ceil(distanceMeters / 80));
+
+    return {
+        destName: destLoc.name,
+        distanceMeters,
+        walkMinutes
+    };
+}
+
+function renderRouteDetails() {
+    if (!lastRouteSummaryHtml) return;
+
+    const liveInfo = getLiveToDestinationInfo();
+    let liveSection = "";
+
+    if (liveInfo) {
+        if (liveInfo.disabled) {
+            liveSection = `<p style="margin-bottom:0;"><strong>Live Location ➔ ${escapeHTML(liveInfo.destName)}:</strong> Hidden (toggle unchecked)</p>`;
+        } else if (liveInfo.waitingForGps) {
+            liveSection = `<p style="margin-bottom:0;"><strong>Live Location ➔ ${escapeHTML(liveInfo.destName)}:</strong> Tap "Show My Live Location" to draw this route.</p>`;
+        } else {
+            liveSection = `
+                <hr style="border:none; border-top:1px solid #cbd5e1; margin:10px 0;">
+                <p style="margin:0 0 4px 0;"><strong>Live Location ➔ ${escapeHTML(liveInfo.destName)} (Blue Dashed):</strong></p>
+                <p style="margin:0 0 4px 0;"><strong>Direct Distance:</strong> ${liveInfo.distanceMeters} meters</p>
+                <p style="margin:0;"><strong>Estimated Walk Time:</strong> ${liveInfo.walkMinutes} minutes</p>
+            `;
+        }
+    }
+
+    result.innerHTML = lastRouteSummaryHtml + liveSection;
+}
+
 navigateButton.addEventListener("click", function() {
     const start = startLocation.value;
     const goal = endLocation.value;
@@ -259,7 +325,9 @@ navigateButton.addEventListener("click", function() {
     }
 
     if (start === goal) {
-        result.innerHTML = "<p>You are already at your destination!</p>";
+        activeDestinationName = goal;
+        lastRouteSummaryHtml = "<p>You are already at your destination!</p>";
+        renderRouteDetails();
         return;
     }
 
@@ -294,12 +362,13 @@ navigateButton.addEventListener("click", function() {
         if (current === goal) {
             let path = [current];
             let totalDistance = gScore[current];
-            
+
             while (cameFrom[current]) {
                 current = cameFrom[current];
                 path.unshift(current);
             }
 
+            activeDestinationName = goal;
             drawPathOnMap(path, totalDistance);
             return;
         }
@@ -325,6 +394,20 @@ navigateButton.addEventListener("click", function() {
     result.innerHTML = "<p>No walking route found between these locations.</p>";
 });
 
+if (showLiveToDestRoute) {
+    showLiveToDestRoute.addEventListener("change", function() {
+        renderRouteDetails();
+    });
+}
+
+endLocation.addEventListener("change", function() {
+    if (endLocation.value) {
+        activeDestinationName = endLocation.value;
+        getLiveToDestinationInfo();
+        if (lastRouteSummaryHtml) renderRouteDetails();
+    }
+});
+
 function drawPathOnMap(pathArray, distance) {
     if (currentRouteLine) {
         map.removeLayer(currentRouteLine);
@@ -336,15 +419,25 @@ function drawPathOnMap(pathArray, distance) {
         if (loc) latlngs.push([loc.lat, loc.lng]);
     });
 
-    currentRouteLine = L.polyline(latlngs, {color: '#dc2626', weight: 5, opacity: 0.8}).addTo(map);
-    map.fitBounds(currentRouteLine.getBounds(), { padding: [30, 30] });
+    currentRouteLine = L.polyline(latlngs, { color: "#dc2626", weight: 5, opacity: 0.8 }).addTo(map);
 
-    result.innerHTML = `
+    const liveInfo = getLiveToDestinationInfo();
+    const boundsGroup = [currentRouteLine];
+    if (liveRouteLine && showLiveToDestRoute?.checked) {
+        boundsGroup.push(liveRouteLine);
+    }
+    const group = L.featureGroup(boundsGroup);
+    map.fitBounds(group.getBounds(), { padding: [30, 30] });
+
+    lastRouteSummaryHtml = `
         <h3 style="margin-top:0;">Route Found!</h3>
-        <p><strong>Path:</strong> ${pathArray.join(" ➔ ")}</p>
+        <p><strong>Selected Route (Red Solid):</strong> ${pathArray.map(escapeHTML).join(" ➔ ")}</p>
         <p><strong>Approximate Distance:</strong> ${distance} meters</p>
         <p><strong>Estimated Walk Time:</strong> ${Math.ceil(distance / 80)} minutes</p>
     `;
+
+    renderRouteDetails();
+    void liveInfo;
 }
 
 // =====================================
@@ -444,7 +537,7 @@ checkAvailabilityButton.addEventListener("click", function() {
     const selectedSection = sectionSelect.value;
     const selectedBatch = batchSelect.value;
     const selectedDay = availabilityDay.value;
-    const selectedTime = availabilityTime.value; 
+    const selectedTime = availabilityTime.value;
 
     if (selectedType === "" || selectedRoom === "" || selectedDay === "" || selectedTime === "") {
         availabilityResult.innerHTML = "<p>Please select Room Type, Room, Day, and Time.</p>";
@@ -461,12 +554,12 @@ checkAvailabilityButton.addEventListener("click", function() {
     let isOccupied = false;
     let occupiedMessage = "";
     const sections = timetableData.sections;
-    
+
     for (const secKey in sections) {
         const sectionData = sections[secKey];
         if (sectionData.schedule && sectionData.schedule[selectedDay]) {
             const daySchedule = sectionData.schedule[selectedDay];
-            const timeSlot = daySchedule[resolvePeriodStart(selectedTime, selectedDay)]; 
+            const timeSlot = daySchedule[resolvePeriodStart(selectedTime, selectedDay)];
 
             if (timeSlot) {
                 if (timeSlot.type === "theory" && timeSlot.room === selectedRoom) {
@@ -487,8 +580,8 @@ checkAvailabilityButton.addEventListener("click", function() {
         if (isOccupied) break;
     }
 
-    const statusHtml = isOccupied 
-        ? `<strong style="color: #dc2626; font-size: 1.3em;">OCCUPIED</strong><br><span style="color: #475569;">${occupiedMessage}</span>` 
+    const statusHtml = isOccupied
+        ? `<strong style="color: #dc2626; font-size: 1.3em;">OCCUPIED</strong><br><span style="color: #475569;">${occupiedMessage}</span>`
         : `<strong style="color: #16a34a; font-size: 1.3em;">FREE</strong><br><span style="color: #475569;">No classes are scheduled to start at this exact time.</span>`;
 
     availabilityResult.innerHTML = `
@@ -550,22 +643,24 @@ locateMeBtn.addEventListener("click", function() {
             const lng = position.coords.longitude;
             const accuracy = position.coords.accuracy;
 
+            latestUserCoords = { lat, lng };
+
             if (userMarker) {
                 userMarker.setLatLng([lat, lng]);
                 userCircle.setLatLng([lat, lng]);
                 userCircle.setRadius(accuracy);
             } else {
                 userCircle = L.circle([lat, lng], {
-                    color: '#3b82f6',
-                    fillColor: '#3b82f6',
+                    color: "#3b82f6",
+                    fillColor: "#3b82f6",
                     fillOpacity: 0.2,
                     radius: accuracy,
                     weight: 1
                 }).addTo(map);
 
                 userMarker = L.circleMarker([lat, lng], {
-                    color: '#ffffff',
-                    fillColor: '#3b82f6',
+                    color: "#ffffff",
+                    fillColor: "#3b82f6",
                     fillOpacity: 1,
                     radius: 8,
                     weight: 2
@@ -573,15 +668,20 @@ locateMeBtn.addEventListener("click", function() {
 
                 map.setView([lat, lng], 18);
             }
+
+            if (activeDestinationName) {
+                getLiveToDestinationInfo();
+                if (lastRouteSummaryHtml) renderRouteDetails();
+            }
         },
         function(error) {
             console.error("GPS Error:", error);
             alert("Unable to find you. Please make sure Location Services/GPS is turned on.");
         },
-        { 
+        {
             enableHighAccuracy: true,
             maximumAge: 0,
-            timeout: 10000 
+            timeout: 10000
         }
     );
 });
@@ -592,31 +692,31 @@ locateMeBtn.addEventListener("click", function() {
 
 function switchTab(tabId) {
     console.log("Switching to tab:", tabId);
-    
+
     // Hide all tabs
-    document.querySelectorAll('.tab-content').forEach(tab => {
-        tab.classList.remove('active');
-        tab.style.display = 'none'; // Force hide
+    document.querySelectorAll(".tab-content").forEach(tab => {
+        tab.classList.remove("active");
+        tab.style.display = "none"; // Force hide
     });
-    
+
     // Remove active class from all buttons
-    document.querySelectorAll('.nav-btn').forEach(btn => {
-        btn.classList.remove('active');
+    document.querySelectorAll(".nav-btn").forEach(btn => {
+        btn.classList.remove("active");
     });
-    
+
     // Show the selected tab
     const targetTab = document.getElementById(tabId);
     if (targetTab) {
-        targetTab.classList.add('active');
-        targetTab.style.display = 'block'; // Force show
+        targetTab.classList.add("active");
+        targetTab.style.display = "block"; // Force show
     } else {
         console.error("Tab not found:", tabId);
     }
-    
+
     // Highlight clicked button
     if (event && event.currentTarget) {
-        event.currentTarget.classList.add('active');
+        event.currentTarget.classList.add("active");
     }
-    
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
 }
