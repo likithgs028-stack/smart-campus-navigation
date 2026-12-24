@@ -115,9 +115,6 @@ let lastRouteSummaryHtml = "";
 let activeDestinationName = "";
 let latestUserCoords = null;
 
-const routePane = map.createPane("routePane");
-routePane.style.zIndex = 450;
-
 // =====================================
 // 4. HTML SECURITY
 // =====================================
@@ -154,6 +151,7 @@ L.tileLayer(
         maxZoom: 19
     }
 ).addTo(map);
+
 
 // =====================================
 // 6. COLLEGE MARKER
