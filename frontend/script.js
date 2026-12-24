@@ -1,4 +1,5 @@
 const API_BASE = "https://smart-campus-backend-kul3.onrender.com/api";
+const LIVE_LOCATION_VALUE = "__LIVE_LOCATION__";
 
 // =====================================
 // 1. HTML ELEMENTS
@@ -203,6 +204,11 @@ async function loadLocations() {
         startLocation.innerHTML = '<option value="">Select starting location</option>';
         endLocation.innerHTML = '<option value="">Select destination</option>';
 
+        const liveOption = document.createElement("option");
+        liveOption.value = LIVE_LOCATION_VALUE;
+        liveOption.textContent = "📍 My Live Location";
+        startLocation.appendChild(liveOption);
+
         databaseLocations.forEach(function(location) {
             const startOption = document.createElement("option");
             startOption.value = location.name;
@@ -249,93 +255,7 @@ function heuristic(nodeA, nodeB) {
     return map.distance([locA.lat, locA.lng], [locB.lat, locB.lng]);
 }
 
-function getLiveToDestinationInfo() {
-    if (!activeDestinationName) return null;
-    const destLoc = findMapLocation(activeDestinationName);
-    if (!destLoc) return null;
-
-    if (!showLiveToDestRoute || !showLiveToDestRoute.checked) {
-        if (liveRouteLine) {
-            map.removeLayer(liveRouteLine);
-            liveRouteLine = null;
-        }
-        return { disabled: true, destName: destLoc.name };
-    }
-
-    if (!latestUserCoords) {
-        return { waitingForGps: true, destName: destLoc.name };
-    }
-
-    const fromLatLng = [latestUserCoords.lat, latestUserCoords.lng];
-    const toLatLng = [destLoc.lat, destLoc.lng];
-    const latlngs = [fromLatLng, toLatLng];
-
-    if (liveRouteLine) {
-        liveRouteLine.setLatLngs(latlngs);
-    } else {
-        liveRouteLine = L.polyline(latlngs, {
-            color: "#0284c7",
-            weight: 4,
-            opacity: 0.9,
-            dashArray: "8, 8"
-        }).addTo(map);
-    }
-
-    const distanceMeters = Math.round(map.distance(fromLatLng, toLatLng));
-    const walkMinutes = Math.max(1, Math.ceil(distanceMeters / 80));
-
-    return {
-        destName: destLoc.name,
-        distanceMeters,
-        walkMinutes
-    };
-}
-
-function renderRouteDetails() {
-    if (!lastRouteSummaryHtml) return;
-
-    const liveInfo = getLiveToDestinationInfo();
-    let liveSection = "";
-
-    if (liveInfo) {
-        if (liveInfo.disabled) {
-            liveSection = `<p style="margin-bottom:0;"><strong>Live Location ➔ ${escapeHTML(liveInfo.destName)}:</strong> Hidden (toggle unchecked)</p>`;
-        } else if (liveInfo.waitingForGps) {
-            liveSection = `<p style="margin-bottom:0;"><strong>Live Location ➔ ${escapeHTML(liveInfo.destName)}:</strong> Tap "Show My Live Location" to draw this route.</p>`;
-        } else {
-            liveSection = `
-                <hr style="border:none; border-top:1px solid #cbd5e1; margin:10px 0;">
-                <p style="margin:0 0 4px 0;"><strong>Live Location ➔ ${escapeHTML(liveInfo.destName)} (Blue Dashed):</strong></p>
-                <p style="margin:0 0 4px 0;"><strong>Direct Distance:</strong> ${liveInfo.distanceMeters} meters</p>
-                <p style="margin:0;"><strong>Estimated Walk Time:</strong> ${liveInfo.walkMinutes} minutes</p>
-            `;
-        }
-    }
-
-    result.innerHTML = lastRouteSummaryHtml + liveSection;
-}
-
-navigateButton.addEventListener("click", function() {
-    const start = startLocation.value;
-    const goal = endLocation.value;
-
-    if (!start || !goal) {
-        result.innerHTML = "<p>Please select both a start and destination.</p>";
-        return;
-    }
-
-    if (start === goal) {
-        activeDestinationName = goal;
-        lastRouteSummaryHtml = "<p>You are already at your destination!</p>";
-        renderRouteDetails();
-        return;
-    }
-
-    if (!campusGraph || !campusGraph[start] || !campusGraph[goal]) {
-        result.innerHTML = "<p>Pathfinding data for these locations is incomplete.</p>";
-        return;
-    }
-
+function runAStar(start, goal) {
     let openSet = [start];
     let cameFrom = {};
     let gScore = {};
@@ -368,13 +288,11 @@ navigateButton.addEventListener("click", function() {
                 path.unshift(current);
             }
 
-            activeDestinationName = goal;
-            drawPathOnMap(path, totalDistance);
-            return;
+            return { path, distance: totalDistance };
         }
 
         openSet = openSet.filter(node => node !== current);
-        let neighbors = campusGraph[current];
+        let neighbors = campusGraph[current] || {};
 
         for (let neighbor in neighbors) {
             let tentative_gScore = gScore[current] + neighbors[neighbor];
@@ -391,7 +309,141 @@ navigateButton.addEventListener("click", function() {
         }
     }
 
-    result.innerHTML = "<p>No walking route found between these locations.</p>";
+    return null;
+}
+
+function getLiveToDestinationInfo() {
+    if (!activeDestinationName) return null;
+    const destLoc = findMapLocation(activeDestinationName);
+    if (!destLoc) return null;
+
+    if (!showLiveToDestRoute || !showLiveToDestRoute.checked) {
+        if (liveRouteLine) {
+            map.removeLayer(liveRouteLine);
+            liveRouteLine = null;
+        }
+        return { disabled: true, destName: destLoc.name };
+    }
+
+    if (!latestUserCoords) {
+        return { waitingForGps: true, destName: destLoc.name };
+    }
+
+    const fromLatLng = [latestUserCoords.lat, latestUserCoords.lng];
+    const toLatLng = [destLoc.lat, destLoc.lng];
+    const latlngs = [fromLatLng, toLatLng];
+
+    if (liveRouteLine) {
+        liveRouteLine.setLatLngs(latlngs);
+    } else {
+        liveRouteLine = L.polyline(latlngs, {
+            color: "#0284c7",
+            weight: 4,
+            opacity: 0.9,
+            dashArray: "8, 8"
+        }).addTo(map);
+    }
+    liveRouteLine.bringToFront();
+
+    const distanceMeters = Math.round(map.distance(fromLatLng, toLatLng));
+    const walkMinutes = Math.max(1, Math.ceil(distanceMeters / 80));
+
+    return {
+        destName: destLoc.name,
+        distanceMeters,
+        walkMinutes
+    };
+}
+
+function renderRouteDetails() {
+    const liveInfo = getLiveToDestinationInfo();
+    let liveSection = "";
+
+    if (liveInfo) {
+        if (liveInfo.disabled) {
+            liveSection = `<p style="margin-bottom:0;"><strong>Live Location ➔ ${escapeHTML(liveInfo.destName)}:</strong> Hidden (toggle unchecked)</p>`;
+        } else if (liveInfo.waitingForGps) {
+            liveSection = `<p style="margin-bottom:0;"><strong>Live Location ➔ ${escapeHTML(liveInfo.destName)}:</strong> Tap "Show My Live Location" to draw this route.</p>`;
+        } else {
+            liveSection = `
+                ${lastRouteSummaryHtml ? '<hr style="border:none; border-top:1px solid #cbd5e1; margin:10px 0;">' : ""}
+                <p style="margin:0 0 4px 0;"><strong>Live Location ➔ ${escapeHTML(liveInfo.destName)} (Blue Dashed):</strong></p>
+                <p style="margin:0 0 4px 0;"><strong>Direct Distance:</strong> ${liveInfo.distanceMeters} meters</p>
+                <p style="margin:0;"><strong>Estimated Walk Time:</strong> ${liveInfo.walkMinutes} minutes</p>
+            `;
+        }
+    }
+
+    if (lastRouteSummaryHtml || liveSection) {
+        result.innerHTML = lastRouteSummaryHtml + liveSection;
+    }
+}
+
+navigateButton.addEventListener("click", function() {
+    const start = startLocation.value;
+    const goal = endLocation.value;
+
+    if (!start || !goal) {
+        result.innerHTML = "<p>Please select both a start and destination.</p>";
+        return;
+    }
+
+    if (start === LIVE_LOCATION_VALUE) {
+        if (!latestUserCoords) {
+            result.innerHTML = "<p>Tap 'Show My Live Location' first so your GPS coordinates are available.</p>";
+            return;
+        }
+
+        const goalLoc = findMapLocation(goal);
+        const resolvedGoal = goalLoc ? goalLoc.name : goal;
+
+        const nearest = campusLocations.reduce(function(best, loc) {
+            const dist = map.distance([latestUserCoords.lat, latestUserCoords.lng], [loc.lat, loc.lng]);
+            return !best || dist < best.dist ? { loc, dist } : best;
+        }, null);
+
+        if (!nearest || !campusGraph?.[nearest.loc.name] || !campusGraph?.[resolvedGoal]) {
+            result.innerHTML = "<p>Pathfinding data for your nearest campus node is incomplete.</p>";
+            return;
+        }
+
+        if (nearest.loc.name === resolvedGoal) {
+            activeDestinationName = resolvedGoal;
+            drawLiveStartPathOnMap(latestUserCoords, nearest.loc, [resolvedGoal], 0);
+            return;
+        }
+
+        const graphRoute = runAStar(nearest.loc.name, resolvedGoal);
+        if (!graphRoute) {
+            result.innerHTML = "<p>No walking route found from your live location to this destination.</p>";
+            return;
+        }
+
+        activeDestinationName = resolvedGoal;
+        drawLiveStartPathOnMap(latestUserCoords, nearest.loc, graphRoute.path, graphRoute.distance);
+        return;
+    }
+
+    if (start === goal) {
+        activeDestinationName = goal;
+        lastRouteSummaryHtml = "<p>You are already at your destination!</p>";
+        renderRouteDetails();
+        return;
+    }
+
+    if (!campusGraph || !campusGraph[start] || !campusGraph[goal]) {
+        result.innerHTML = "<p>Pathfinding data for these locations is incomplete.</p>";
+        return;
+    }
+
+    const graphRoute = runAStar(start, goal);
+    if (!graphRoute) {
+        result.innerHTML = "<p>No walking route found between these locations.</p>";
+        return;
+    }
+
+    activeDestinationName = goal;
+    drawPathOnMap(graphRoute.path, graphRoute.distance);
 });
 
 if (showLiveToDestRoute) {
@@ -403,10 +455,57 @@ if (showLiveToDestRoute) {
 endLocation.addEventListener("change", function() {
     if (endLocation.value) {
         activeDestinationName = endLocation.value;
-        getLiveToDestinationInfo();
-        if (lastRouteSummaryHtml) renderRouteDetails();
+        renderRouteDetails();
+        if (liveRouteLine && !currentRouteLine) {
+            map.fitBounds(liveRouteLine.getBounds(), { padding: [30, 30] });
+        }
     }
 });
+
+function drawLiveStartPathOnMap(userCoords, nearestNode, pathArray, graphDistance) {
+    if (currentRouteLine) {
+        map.removeLayer(currentRouteLine);
+        currentRouteLine = null;
+    }
+    if (liveRouteLine) {
+        map.removeLayer(liveRouteLine);
+        liveRouteLine = null;
+    }
+
+    const connectorMeters = Math.round(
+        map.distance([userCoords.lat, userCoords.lng], [nearestNode.lat, nearestNode.lng])
+    );
+    const totalMeters = connectorMeters + graphDistance;
+
+    liveRouteLine = L.polyline(
+        [[userCoords.lat, userCoords.lng], [nearestNode.lat, nearestNode.lng]],
+        { color: "#0284c7", weight: 4, opacity: 0.9, dashArray: "8, 8" }
+    ).addTo(map);
+
+    const latlngs = pathArray
+        .map(name => findMapLocation(name))
+        .filter(Boolean)
+        .map(loc => [loc.lat, loc.lng]);
+
+    const boundsLayers = [liveRouteLine];
+    if (latlngs.length > 0) {
+        currentRouteLine = L.polyline(latlngs, { color: "#dc2626", weight: 5, opacity: 0.85 }).addTo(map);
+        boundsLayers.push(currentRouteLine);
+    }
+
+    const group = L.featureGroup(boundsLayers);
+    map.fitBounds(group.getBounds(), { padding: [30, 30] });
+
+    lastRouteSummaryHtml = `
+        <h3 style="margin-top:0;">Route Found!</h3>
+        <p><strong>Start:</strong> My Live Location ➔ ${escapeHTML(nearestNode.name)} (${connectorMeters} m)</p>
+        <p><strong>Path:</strong> ${pathArray.map(escapeHTML).join(" ➔ ")}</p>
+        <p><strong>Approximate Total Distance:</strong> ${totalMeters} meters</p>
+        <p><strong>Estimated Walk Time:</strong> ${Math.max(1, Math.ceil(totalMeters / 80))} minutes</p>
+    `;
+
+    result.innerHTML = lastRouteSummaryHtml;
+}
 
 function drawPathOnMap(pathArray, distance) {
     if (currentRouteLine) {
@@ -415,13 +514,13 @@ function drawPathOnMap(pathArray, distance) {
 
     let latlngs = [];
     pathArray.forEach(nodeName => {
-        let loc = campusLocations.find(l => l.name === nodeName);
+        let loc = findMapLocation(nodeName);
         if (loc) latlngs.push([loc.lat, loc.lng]);
     });
 
     currentRouteLine = L.polyline(latlngs, { color: "#dc2626", weight: 5, opacity: 0.8 }).addTo(map);
 
-    const liveInfo = getLiveToDestinationInfo();
+    getLiveToDestinationInfo();
     const boundsGroup = [currentRouteLine];
     if (liveRouteLine && showLiveToDestRoute?.checked) {
         boundsGroup.push(liveRouteLine);
@@ -437,7 +536,6 @@ function drawPathOnMap(pathArray, distance) {
     `;
 
     renderRouteDetails();
-    void liveInfo;
 }
 
 // =====================================
@@ -669,9 +767,8 @@ locateMeBtn.addEventListener("click", function() {
                 map.setView([lat, lng], 18);
             }
 
-            if (activeDestinationName) {
-                getLiveToDestinationInfo();
-                if (lastRouteSummaryHtml) renderRouteDetails();
+            if (startLocation.value !== LIVE_LOCATION_VALUE && activeDestinationName) {
+                renderRouteDetails();
             }
         },
         function(error) {
@@ -714,8 +811,12 @@ function switchTab(tabId) {
     }
 
     // Highlight clicked button
-    if (event && event.currentTarget) {
+    if (typeof event !== "undefined" && event && event.currentTarget) {
         event.currentTarget.classList.add("active");
+    }
+
+    if (tabId === "map-section-view") {
+        setTimeout(() => map.invalidateSize(), 50);
     }
 
     window.scrollTo({ top: 0, behavior: "smooth" });
