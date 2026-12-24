@@ -115,6 +115,9 @@ let lastRouteSummaryHtml = "";
 let activeDestinationName = "";
 let latestUserCoords = null;
 
+const routePane = map.createPane("routePane");
+routePane.style.zIndex = 450;
+
 // =====================================
 // 4. HTML SECURITY
 // =====================================
@@ -316,7 +319,7 @@ function buildLiveConnectorCoords(userCoords, targetLoc, distanceMeters) {
     if (distanceMeters < 3) {
         return [
             [userCoords.lat, userCoords.lng],
-            [targetLoc.lat + 0.00008, targetLoc.lng + 0.00008]
+            [targetLoc.lat + 0.00012, targetLoc.lng + 0.00012]
         ];
     }
     return [
@@ -351,10 +354,10 @@ function getLiveToDestinationInfo() {
         liveRouteLine.setLatLngs(latlngs);
     } else {
         liveRouteLine = L.polyline(latlngs, {
-            color: "#1d4ed8",
-            weight: 6,
-            opacity: 1,
-            dashArray: "10, 8"
+            pane: "routePane",
+            color: "#dc2626",
+            weight: 5,
+            opacity: 0.95
         }).addTo(map);
     }
     liveRouteLine.bringToFront();
@@ -380,7 +383,7 @@ function renderRouteDetails() {
         } else {
             liveSection = `
                 ${lastRouteSummaryHtml ? '<hr style="border:none; border-top:1px solid #cbd5e1; margin:10px 0;">' : ""}
-                <p style="margin:0 0 4px 0;"><strong>Live Location ➔ ${escapeHTML(liveInfo.destName)} (Blue Dashed):</strong></p>
+                <p style="margin:0 0 4px 0;"><strong>Live Location ➔ ${escapeHTML(liveInfo.destName)} (Red):</strong></p>
                 <p style="margin:0 0 4px 0;"><strong>Direct Distance:</strong> ${liveInfo.distanceMeters} meters</p>
                 <p style="margin:0;"><strong>Estimated Walk Time:</strong> ${liveInfo.walkMinutes} minutes</p>
             `;
@@ -492,12 +495,11 @@ function drawLiveStartPathOnMap(userCoords, nearestNode, pathArray, graphDistanc
     const liveCoords = buildLiveConnectorCoords(userCoords, nearestNode, connectorMeters);
 
     liveRouteLine = L.polyline(liveCoords, {
-        color: "#1d4ed8",
-        weight: 6,
-        opacity: 1,
-        dashArray: "10, 8"
+        pane: "routePane",
+        color: "#dc2626",
+        weight: 5,
+        opacity: 0.95
     }).addTo(map);
-    liveRouteLine.bringToFront();
 
     const latlngs = pathArray
         .map(name => findMapLocation(name))
@@ -506,13 +508,20 @@ function drawLiveStartPathOnMap(userCoords, nearestNode, pathArray, graphDistanc
 
     const boundsLayers = [liveRouteLine];
     if (latlngs.length > 0) {
-        currentRouteLine = L.polyline(latlngs, { color: "#dc2626", weight: 5, opacity: 0.85 }).addTo(map);
-        liveRouteLine.bringToFront();
+        currentRouteLine = L.polyline(latlngs, {
+            pane: "routePane",
+            color: "#dc2626",
+            weight: 6,
+            opacity: 0.95
+        }).addTo(map);
         boundsLayers.push(currentRouteLine);
     }
 
+    liveRouteLine.bringToFront();
+    if (currentRouteLine) currentRouteLine.bringToFront();
+
     const group = L.featureGroup(boundsLayers);
-    map.fitBounds(group.getBounds(), { padding: [30, 30] });
+    map.fitBounds(group.getBounds(), { padding: [35, 35], maxZoom: 18 });
 
     lastRouteSummaryHtml = `
         <h3 style="margin-top:0;">Route Found!</h3>
@@ -536,7 +545,12 @@ function drawPathOnMap(pathArray, distance) {
         if (loc) latlngs.push([loc.lat, loc.lng]);
     });
 
-    currentRouteLine = L.polyline(latlngs, { color: "#dc2626", weight: 5, opacity: 0.8 }).addTo(map);
+    currentRouteLine = L.polyline(latlngs, {
+        pane: "routePane",
+        color: "#dc2626",
+        weight: 5,
+        opacity: 0.9
+    }).addTo(map);
 
     getLiveToDestinationInfo();
     const boundsGroup = [currentRouteLine];
@@ -548,7 +562,7 @@ function drawPathOnMap(pathArray, distance) {
 
     lastRouteSummaryHtml = `
         <h3 style="margin-top:0;">Route Found!</h3>
-        <p><strong>Selected Route (Red Solid):</strong> ${pathArray.map(escapeHTML).join(" ➔ ")}</p>
+        <p><strong>Selected Route (Red):</strong> ${pathArray.map(escapeHTML).join(" ➔ ")}</p>
         <p><strong>Approximate Distance:</strong> ${distance} meters</p>
         <p><strong>Estimated Walk Time:</strong> ${Math.ceil(distance / 80)} minutes</p>
     `;
@@ -641,7 +655,7 @@ function resolvePeriodStart(timeStr, dayStr) {
         for (const secKey in timetableData.sections) {
             const daySched = timetableData.sections[secKey]?.schedule?.[dayStr];
             if (daySched && daySched[timeStr]) return timeStr;
-        }
+            }
     }
     const match = PERIOD_WINDOWS.find(p => timeStr >= p.start && timeStr < p.end);
     return match ? match.start : timeStr;
