@@ -312,12 +312,25 @@ function runAStar(start, goal) {
     return null;
 }
 
+function buildLiveConnectorCoords(userCoords, targetLoc, distanceMeters) {
+    if (distanceMeters < 3) {
+        return [
+            [userCoords.lat, userCoords.lng],
+            [targetLoc.lat + 0.00008, targetLoc.lng + 0.00008]
+        ];
+    }
+    return [
+        [userCoords.lat, userCoords.lng],
+        [targetLoc.lat, targetLoc.lng]
+    ];
+}
+
 function getLiveToDestinationInfo() {
     if (!activeDestinationName) return null;
     const destLoc = findMapLocation(activeDestinationName);
     if (!destLoc) return null;
 
-    if (!showLiveToDestRoute || !showLiveToDestRoute.checked) {
+    if (showLiveToDestRoute && !showLiveToDestRoute.checked) {
         if (liveRouteLine) {
             map.removeLayer(liveRouteLine);
             liveRouteLine = null;
@@ -331,21 +344,21 @@ function getLiveToDestinationInfo() {
 
     const fromLatLng = [latestUserCoords.lat, latestUserCoords.lng];
     const toLatLng = [destLoc.lat, destLoc.lng];
-    const latlngs = [fromLatLng, toLatLng];
+    const distanceMeters = Math.round(map.distance(fromLatLng, toLatLng));
+    const latlngs = buildLiveConnectorCoords(latestUserCoords, destLoc, distanceMeters);
 
     if (liveRouteLine) {
         liveRouteLine.setLatLngs(latlngs);
     } else {
         liveRouteLine = L.polyline(latlngs, {
-            color: "#0284c7",
-            weight: 4,
-            opacity: 0.9,
-            dashArray: "8, 8"
+            color: "#1d4ed8",
+            weight: 6,
+            opacity: 1,
+            dashArray: "10, 8"
         }).addTo(map);
     }
     liveRouteLine.bringToFront();
 
-    const distanceMeters = Math.round(map.distance(fromLatLng, toLatLng));
     const walkMinutes = Math.max(1, Math.ceil(distanceMeters / 80));
 
     return {
@@ -476,11 +489,15 @@ function drawLiveStartPathOnMap(userCoords, nearestNode, pathArray, graphDistanc
         map.distance([userCoords.lat, userCoords.lng], [nearestNode.lat, nearestNode.lng])
     );
     const totalMeters = connectorMeters + graphDistance;
+    const liveCoords = buildLiveConnectorCoords(userCoords, nearestNode, connectorMeters);
 
-    liveRouteLine = L.polyline(
-        [[userCoords.lat, userCoords.lng], [nearestNode.lat, nearestNode.lng]],
-        { color: "#0284c7", weight: 4, opacity: 0.9, dashArray: "8, 8" }
-    ).addTo(map);
+    liveRouteLine = L.polyline(liveCoords, {
+        color: "#1d4ed8",
+        weight: 6,
+        opacity: 1,
+        dashArray: "10, 8"
+    }).addTo(map);
+    liveRouteLine.bringToFront();
 
     const latlngs = pathArray
         .map(name => findMapLocation(name))
@@ -490,6 +507,7 @@ function drawLiveStartPathOnMap(userCoords, nearestNode, pathArray, graphDistanc
     const boundsLayers = [liveRouteLine];
     if (latlngs.length > 0) {
         currentRouteLine = L.polyline(latlngs, { color: "#dc2626", weight: 5, opacity: 0.85 }).addTo(map);
+        liveRouteLine.bringToFront();
         boundsLayers.push(currentRouteLine);
     }
 
@@ -522,7 +540,7 @@ function drawPathOnMap(pathArray, distance) {
 
     getLiveToDestinationInfo();
     const boundsGroup = [currentRouteLine];
-    if (liveRouteLine && showLiveToDestRoute?.checked) {
+    if (liveRouteLine && (!showLiveToDestRoute || showLiveToDestRoute.checked)) {
         boundsGroup.push(liveRouteLine);
     }
     const group = L.featureGroup(boundsGroup);
