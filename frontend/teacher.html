@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Teacher Slot Booking | Dr. AIT</title>
+    <title>Lecturer Slot Booking | Dr. AIT</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <style>
@@ -15,6 +15,16 @@
         .auth-card {
             width: 100%; max-width: 420px; background: rgba(15, 23, 42, 0.96);
             border: 1px solid rgba(45, 212, 191, 0.3); border-radius: 18px; padding: 1.75rem;
+        }
+        .auth-card input {
+            width: 100%;
+            padding: 0.85rem 1rem;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 10px;
+            font-size: 0.95rem;
+            background-color: rgba(30, 41, 59, 0.85);
+            color: #f8fafc;
+            outline: none;
         }
         .pill-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.4rem; }
         .pill-row label { margin: 0; text-transform: none; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; }
@@ -31,19 +41,19 @@
         <div class="nav-brand">Dr. AIT Smart Campus</div>
         <div class="nav-links">
             <a class="nav-btn" href="index.html" style="text-decoration:none; display:inline-flex; align-items:center;">🗺️ Campus & Rooms</a>
-            <button class="nav-btn active" type="button">👩‍🏫 Teacher Booking</button>
+            <button class="nav-btn active" type="button">👩‍🏫 Lecturer Slot Booking</button>
             <a class="nav-btn" href="admin.html" style="text-decoration:none; display:inline-flex; align-items:center;">🔐 Timetable Admin</a>
         </div>
     </nav>
 
     <header>
-        <h1>Teacher Slot Booking</h1>
+        <h1>Lecturer Slot Booking</h1>
         <p>Check live room occupancy and request class or lab slots for admin approval.</p>
     </header>
 
     <div id="authModal" class="modal-backdrop">
         <div class="auth-card">
-            <h2 id="authTitle">Teacher Login</h2>
+            <h2 id="authTitle">Lecturer Login</h2>
             <p style="color:#94a3b8; font-size:0.9rem; margin-bottom:0.75rem;">
                 Create an ID to request access. Admin accepts your login request before you can book slots.
             </p>
@@ -59,7 +69,7 @@
             </div>
             <button id="authSubmitBtn" type="button">Login</button>
             <button id="toggleAuthModeBtn" type="button" style="background:transparent; border:1px solid rgba(255,255,255,0.2); margin-top:0.6rem;">
-                Create New Teacher ID
+                Create New Lecturer ID
             </button>
             <div id="authMessage" style="margin-top:0.85rem; font-size:0.9rem; color:#fde68a;"></div>
         </div>
@@ -173,6 +183,7 @@
     <script>
         const API_BASE = "https://smart-campus-backend-kul3.onrender.com/api";
         const TOKEN_KEY = "dr_ait_teacher_token";
+        const PROFILE_KEY = "dr_ait_teacher_profile";
         const LAB_BLOCKS = { "1-2": ["09:00","09:55"], "3-4": ["11:10","12:05"], "5-6": ["13:45","14:40"], "6-7": ["14:40","15:35"] };
         let isRegisterMode = false;
         let timetableCache = null;
@@ -198,10 +209,10 @@
 
         document.getElementById("toggleAuthModeBtn").addEventListener("click", () => {
             isRegisterMode = !isRegisterMode;
-            document.getElementById("authTitle").textContent = isRegisterMode ? "Create Teacher ID" : "Teacher Login";
+            document.getElementById("authTitle").textContent = isRegisterMode ? "Create Lecturer ID" : "Lecturer Login";
             document.getElementById("registerFields").style.display = isRegisterMode ? "block" : "none";
             document.getElementById("authSubmitBtn").textContent = isRegisterMode ? "Request Account Approval" : "Login";
-            document.getElementById("toggleAuthModeBtn").textContent = isRegisterMode ? "Back to Login" : "Create New Teacher ID";
+            document.getElementById("toggleAuthModeBtn").textContent = isRegisterMode ? "Back to Login" : "Create New Lecturer ID";
             authMessage.textContent = "";
         });
 
@@ -228,11 +239,13 @@
                 return;
             }
             localStorage.setItem(TOKEN_KEY, data.token);
+            localStorage.setItem(PROFILE_KEY, JSON.stringify(data.teacher || {}));
             openWorkspace(data.teacher);
         });
 
         document.getElementById("logoutBtn").addEventListener("click", () => {
             localStorage.removeItem(TOKEN_KEY);
+            localStorage.removeItem(PROFILE_KEY);
             workspace.style.display = "none";
             authModal.classList.remove("hidden");
         });
@@ -241,7 +254,7 @@
             authModal.classList.add("hidden");
             workspace.style.display = "block";
             document.getElementById("teacherSessionLabel").textContent =
-                `Logged in as ${teacherInfo.fullName} (@${teacherInfo.username} • ${teacherInfo.department})`;
+                `Logged in as ${teacherInfo.fullName || teacherInfo.username} (@${teacherInfo.username} • ${teacherInfo.department || "CSE"})`;
             await Promise.all([loadTimetable(), loadMyBookings()]);
         }
 
@@ -349,6 +362,19 @@
                 : `<strong style="color:#f87171;">ERROR</strong> — ${data.message}`;
             await loadMyBookings();
         });
+
+        // Restore session if already logged in
+        (function initSession() {
+            const savedToken = localStorage.getItem(TOKEN_KEY);
+            if (!savedToken) return;
+            try {
+                const profile = JSON.parse(localStorage.getItem(PROFILE_KEY) || "{}");
+                openWorkspace(profile);
+            } catch {
+                localStorage.removeItem(TOKEN_KEY);
+                localStorage.removeItem(PROFILE_KEY);
+            }
+        })();
     </script>
 </body>
 </html>
