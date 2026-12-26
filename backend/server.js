@@ -481,6 +481,33 @@ app.patch("/api/admin/teachers/:username", requireAdmin, async (req, res) => {
     }
 });
 
+app.post("/api/admin/teachers/:username/reset-password", requireAdmin, async (req, res) => {
+    try {
+        if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
+        const username = String(req.params.username || "").toLowerCase();
+        const newPassword = String(req.body.newPassword || "");
+
+        if (newPassword.length < 6) {
+            return res.status(400).json({ status: "error", message: "New password must be at least 6 characters." });
+        }
+
+        const passwordHash = await bcrypt.hash(newPassword, 10);
+        const result = await db.collection("teacher_accounts").updateOne(
+            { username },
+            { $set: { passwordHash, passwordUpdatedAt: new Date() } }
+        );
+
+        if (!result.matchedCount) {
+            return res.status(404).json({ status: "error", message: "Lecturer account not found." });
+        }
+
+        res.json({ status: "success", message: `Password reset for @${username}.` });
+    } catch (error) {
+        console.error("Reset lecturer password error:", error);
+        res.status(500).json({ status: "error", message: "Unable to reset lecturer password." });
+    }
+});
+
 app.get("/api/admin/bookings", requireAdmin, async (req, res) => {
     try {
         const rows = await db.collection("slot_bookings").find({}).sort({ createdAt: -1 }).toArray();

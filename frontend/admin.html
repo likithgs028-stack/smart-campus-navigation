@@ -154,7 +154,8 @@
             </div>
 
             <h3 style="margin-top:1.5rem;">Lecturer Login Requests & Accounts</h3>
-            <p style="color:#94a3b8; font-size:0.88rem;">Accept pending logins once; passwords are stored securely as hashes.</p>
+            <p style="color:#94a3b8; font-size:0.88rem;">Passwords are hashed and cannot be viewed; use Reset Password to issue a new one.</p>
+            <p id="lecturerActionMsg" style="margin-top:0.5rem; color:#2dd4bf;"></p>
             <div id="teacherList"></div>
 
             <h3 style="margin-top:2rem;">Slot Booking Requests</h3>
@@ -268,15 +269,31 @@
                         <strong>@${t.username}</strong> (${t.fullName || "-"} • ${t.department || "-"})
                         <span class="badge ${t.status}">${t.status}</span>
                     </div>
-                    <div style="display:flex; gap:0.5rem;">
+                    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                         ${t.status === "pending" ? `
                             <button class="mini-btn" onclick="updateTeacher('${t.username}', 'approve')">Accept</button>
                             <button class="mini-btn btn-secondary" onclick="updateTeacher('${t.username}', 'reject')">Reject</button>
                         ` : ""}
+                        <button class="mini-btn btn-secondary" onclick="resetLecturerPassword('${t.username}')">Reset Password</button>
                         <button class="mini-btn btn-secondary" onclick="updateTeacher('${t.username}', 'delete')">Delete</button>
                     </div>
                 </div>
             `).join("") : "<p>No lecturer accounts yet.</p>";
+        }
+
+        async function resetLecturerPassword(username) {
+            const newPassword = prompt(`Enter a new password (min 6 chars) for @${username}:`);
+            if (!newPassword) return;
+            const res = await fetch(`${API_BASE}/admin/teachers/${encodeURIComponent(username)}/reset-password`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` },
+                body: JSON.stringify({ newPassword })
+            });
+            const data = await res.json();
+            if (res.status === 401) return logout();
+            document.getElementById("lecturerActionMsg").textContent = res.ok
+                ? `Password updated for @${username}: ${newPassword} (share securely with the lecturer).`
+                : (data.message || "Reset failed.");
         }
 
         async function updateTeacher(username, action) {
