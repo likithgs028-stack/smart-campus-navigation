@@ -69,8 +69,8 @@
 
         <!-- TAB 2: Class and Lab Availability View -->
         <div id="availability-section-view" class="tab-content">
-            <div class="availability-layout" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:1.5rem; align-items:start;">
-                <section class="availability-box">
+            <div style="display:flex; flex-wrap:wrap; gap:1.5rem; align-items:flex-start;">
+                <section class="availability-box" style="flex:1 1 380px; min-width:290px;">
                     <h2>Class/Lab Availability</h2>
                     <p>Select a classroom or laboratory to check its real-time schedule.</p>
 
@@ -111,16 +111,16 @@
                     </div>
                 </section>
 
-                <aside class="timings-guide" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; padding:1.25rem; color:#0f172a;">
-                    <h3 style="margin-top:0; margin-bottom:0.35rem;">🕒 College Period & Break Timings</h3>
-                    <p style="margin:0 0 0.9rem 0; color:#475569; font-size:0.9rem;">
-                        Any time inside a period automatically checks that period's schedule.
+                <aside id="periodTimingsCard" style="flex:0 1 300px; min-width:270px; background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; padding:1.25rem; color:#0f172a;">
+                    <h3 style="margin-top:0; margin-bottom:0.35rem;">🕒 Period, Break & Lunch Timings</h3>
+                    <p style="margin:0 0 0.85rem 0; color:#475569; font-size:0.88rem;">
+                        Any time inside a period automatically checks that period.
                     </p>
-                    <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
+                    <table style="width:100%; border-collapse:collapse; font-size:0.88rem;">
                         <thead>
                             <tr style="background:#f1f5f9; text-align:left;">
-                                <th style="padding:7px 8px; border-bottom:1px solid #cbd5e1;">Slot</th>
-                                <th style="padding:7px 8px; border-bottom:1px solid #cbd5e1;">Timing</th>
+                                <th style="padding:7px 8px; border-bottom:1px solid #cbd5e1;">Period / Break</th>
+                                <th style="padding:7px 8px; border-bottom:1px solid #cbd5e1;">Time</th>
                             </tr>
                         </thead>
                         <tbody>

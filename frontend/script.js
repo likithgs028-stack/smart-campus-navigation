@@ -662,7 +662,7 @@ roomType.addEventListener("change", function() {
 syncSectionAndBatchInputs(roomType.value);
 
 // =====================================
-// 13. CHECK ROOM AVAILABILITY (FULL PERIOD RANGE + BREAK/LUNCH)
+// 13. CHECK ROOM AVAILABILITY (FULL PERIOD RANGE + BOUNDARIES + BREAK/LUNCH)
 // =====================================
 
 const SCHEDULE_SLOTS = [
@@ -678,7 +678,7 @@ const SCHEDULE_SLOTS = [
 ];
 
 function timeToMinutes(timeStr) {
-    const match = String(timeStr || "").match(/^(\d{1,2}):(\d{2})$/);
+    const match = String(timeStr || "").trim().match(/^(\d{1,2}):(\d{2})$/);
     if (!match) return null;
     const h = Number(match[1]);
     const m = Number(match[2]);
@@ -686,43 +686,76 @@ function timeToMinutes(timeStr) {
     return h * 60 + m;
 }
 
-function resolveScheduleSlot(timeStr) {
+function getMatchingPeriods(timeStr) {
     const mins = timeToMinutes(timeStr);
-    if (mins === null) return null;
+    if (mins === null) return [];
 
-    // 1. Check any slot that contains this minute (inclusive of start, exclusive of end)
-    for (const slot of SCHEDULE_SLOTS) {
+    // Include inclusive start AND inclusive end for periods so boundary times like 09:55 match Period 1 too
+    const periods = SCHEDULE_SLOTS.filter(slot => {
+        if (slot.kind !== "period") return false;
         const startMins = timeToMinutes(slot.start);
         const endMins = timeToMinutes(slot.end);
-        if (mins >= startMins && mins < endMins) {
-            return { slot, isExactEndBoundary: false };
+        return mins >= startMins && mins <= endMins;
+    });
+
+    // If mins is strictly inside a break window (e.g., 11:00 or 13:20), return empty so break handler runs
+    const inBreak = SCHEDULE_SLOTS.some(slot => {
+        if (slot.kind !== "break") return false;
+        const startMins = timeToMinutes(slot.start);
+        const endMins = timeToMinutes(slot.end);
+        return mins > startMins && mins < endMins;
+    });
+
+    return inBreak ? [] : periods;
+}
+
+function getBreakAtTime(timeStr) {
+    const mins = timeToMinutes(timeStr);
+    if (mins === null) return null;
+    return SCHEDULE_SLOTS.find(slot => {
+        if (slot.kind !== "break") return false;
+        const startMins = timeToMinutes(slot.start);
+        const endMins = timeToMinutes(slot.end);
+        return mins >= startMins && mins <= endMins;
+    }) || null;
+}
+
+function checkRoomInPeriod(selectedRoom, selectedDay, periodStart) {
+    const sections = timetableData?.sections || {};
+    for (const secKey in sections) {
+        const daySchedule = sections[secKey]?.schedule?.[selectedDay];
+        const timeSlot = daySchedule?.[periodStart];
+        if (!timeSlot) continue;
+
+        if (timeSlot.type === "theory" && timeSlot.room === selectedRoom) {
+            return {
+                occupied: true,
+                message: `Occupied by Section ${secKey} (Theory: ${timeSlot.subject})`
+            };
+        }
+        if (timeSlot.type === "lab" && timeSlot.batches) {
+            for (const batchKey in timeSlot.batches) {
+                if (timeSlot.batches[batchKey] === selectedRoom) {
+                    return {
+                        occupied: true,
+                        message: `Occupied by Lab Batch ${batchKey}`
+                    };
+                }
+            }
         }
     }
-
-    // 2. If user picks the exact end boundary of the last period (16:30), report Period 7 ended
-    if (mins === timeToMinutes("16:30")) {
-        return {
-            slot: { kind: "after_hours", label: "After College Hours", start: "16:30", end: "16:30" },
-            isExactEndBoundary: false
-        };
-    }
-
-    return null;
+    return { occupied: false, message: "" };
 }
 
 function resolvePeriodStart(timeStr, dayStr) {
-    const resolved = resolveScheduleSlot(timeStr);
-    if (resolved && resolved.slot.kind === "period") {
-        const start = resolved.slot.start;
-        if (timetableData?.sections) {
-            for (const secKey in timetableData.sections) {
-                const daySched = timetableData.sections[secKey]?.schedule?.[dayStr];
-                if (daySched && daySched[start]) return start;
-            }
+    const matches = getMatchingPeriods(timeStr);
+    if (matches.length === 0) return timeStr;
+    for (const p of matches) {
+        if (checkRoomInPeriod(customRoom.value.trim() || roomSelect.value, dayStr, p.start).occupied) {
+            return p.start;
         }
-        return start;
     }
-    return timeStr;
+    return matches[0].start;
 }
 
 checkAvailabilityButton.addEventListener("click", function() {
@@ -755,51 +788,36 @@ checkAvailabilityButton.addEventListener("click", function() {
         room => room.roomNumber.toLowerCase() === selectedRoom.toLowerCase()
     );
 
-    const resolvedSlot = resolveScheduleSlot(selectedTime);
+    const matchingPeriods = getMatchingPeriods(selectedTime);
+    const breakSlot = getBreakAtTime(selectedTime);
 
     let statusHtml = "";
-    if (!resolvedSlot || resolvedSlot.slot.kind === "after_hours") {
-        statusHtml = `<strong style="color: #475569; font-size: 1.25em;">OUTSIDE CLASS HOURS</strong><br><span style="color: #475569;">College periods run from 09:00 to 16:30.</span>`;
-    } else if (resolvedSlot.slot.kind === "break") {
-        statusHtml = `<strong style="color: #b45309; font-size: 1.25em;">${escapeHTML(resolvedSlot.slot.label.toUpperCase())}</strong><br><span style="color: #475569;">${escapeHTML(resolvedSlot.slot.start)} – ${escapeHTML(resolvedSlot.slot.end)} (No regular period).</span>`;
-    } else {
-        const periodKey = resolvePeriodStart(selectedTime, selectedDay);
-        let isOccupied = false;
-        let occupiedMessage = "";
-        const sections = timetableData.sections;
+    let slotSummaryText = "Outside schedule";
 
-        for (const secKey in sections) {
-            const sectionData = sections[secKey];
-            const daySchedule = sectionData?.schedule?.[selectedDay];
-            const timeSlot = daySchedule?.[periodKey];
-
-            if (timeSlot) {
-                if (timeSlot.type === "theory" && timeSlot.room === selectedRoom) {
-                    isOccupied = true;
-                    occupiedMessage = `Occupied by Section ${secKey} (Theory: ${timeSlot.subject})`;
-                    break;
-                } else if (timeSlot.type === "lab" && timeSlot.batches) {
-                    for (const batchKey in timeSlot.batches) {
-                        if (timeSlot.batches[batchKey] === selectedRoom) {
-                            isOccupied = true;
-                            occupiedMessage = `Occupied by Lab Batch ${batchKey}`;
-                            break;
-                        }
-                    }
-                }
+    if (matchingPeriods.length > 0) {
+        const occupiedHits = [];
+        matchingPeriods.forEach(p => {
+            const hit = checkRoomInPeriod(selectedRoom, selectedDay, p.start);
+            if (hit.occupied) {
+                occupiedHits.push(`${p.label} (${p.start}–${p.end}): ${hit.message}`);
             }
-            if (isOccupied) break;
+        });
+
+        slotSummaryText = matchingPeriods
+            .map(p => `${p.label} (${p.start}–${p.end})`)
+            .join(" / ");
+
+        if (occupiedHits.length > 0) {
+            statusHtml = `<strong style="color: #dc2626; font-size: 1.3em;">OCCUPIED</strong><br><span style="color: #475569;">${escapeHTML(occupiedHits.join(" • "))}</span>`;
+        } else {
+            statusHtml = `<strong style="color: #16a34a; font-size: 1.3em;">FREE</strong><br><span style="color: #475569;">No classes scheduled in ${escapeHTML(slotSummaryText)}.</span>`;
         }
-
-        const slotWindowText = `${resolvedSlot.slot.label} (${resolvedSlot.slot.start} – ${resolvedSlot.slot.end})`;
-        statusHtml = isOccupied
-            ? `<strong style="color: #dc2626; font-size: 1.3em;">OCCUPIED</strong><br><span style="color: #475569;">${escapeHTML(occupiedMessage)} • ${escapeHTML(slotWindowText)}</span>`
-            : `<strong style="color: #16a34a; font-size: 1.3em;">FREE</strong><br><span style="color: #475569;">No classes scheduled in ${escapeHTML(slotWindowText)}.</span>`;
+    } else if (breakSlot) {
+        slotSummaryText = `${breakSlot.label} (${breakSlot.start}–${breakSlot.end})`;
+        statusHtml = `<strong style="color: #b45309; font-size: 1.25em;">${escapeHTML(breakSlot.label.toUpperCase())}</strong><br><span style="color: #475569;">${escapeHTML(breakSlot.start)} – ${escapeHTML(breakSlot.end)} (Break time).</span>`;
+    } else {
+        statusHtml = `<strong style="color: #475569; font-size: 1.25em;">OUTSIDE CLASS HOURS</strong><br><span style="color: #475569;">College periods run from 09:00 to 16:30.</span>`;
     }
-
-    const matchedSlotLabel = resolvedSlot
-        ? `${resolvedSlot.slot.label} (${resolvedSlot.slot.start} – ${resolvedSlot.slot.end})`
-        : "Outside schedule";
 
     availabilityResult.innerHTML = `
         <div style="padding: 16px; background: white; border-radius: 8px; border: 1px solid #cbd5e1; margin-bottom: 16px;">
@@ -809,7 +827,7 @@ checkAvailabilityButton.addEventListener("click", function() {
         <h3>Selection Details</h3>
         <p><strong>Room:</strong> ${escapeHTML(selectedRoom)} (${escapeHTML(roomDetails?.name || "Custom Room")})</p>
         <p><strong>Your Profile:</strong> Section ${escapeHTML(selectedSection || "None")} | Batch ${escapeHTML(selectedBatch || "None")}</p>
-        <p><strong>Checked for:</strong> ${escapeHTML(selectedDay)} at ${escapeHTML(selectedTime)} (${escapeHTML(matchedSlotLabel)})</p>
+        <p><strong>Checked for:</strong> ${escapeHTML(selectedDay)} at ${escapeHTML(selectedTime)} (${escapeHTML(slotSummaryText)})</p>
     `;
 });
 
