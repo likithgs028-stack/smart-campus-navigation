@@ -24,7 +24,8 @@
         <div class="nav-brand">Dr. AIT Timetable Admin</div>
         <div class="nav-links">
             <a class="nav-btn" href="index.html" style="text-decoration:none;">← Back to Campus App</a>
-            <button id="lecturerDetailsNavBtn" class="nav-btn hidden" type="button" onclick="jumpToLecturerDetails()">👩‍🏫 Lecturer Details</button>
+            <button id="timetableTabBtn" class="nav-btn hidden active" type="button" onclick="openAdminView('editorPanel')">📅 Timetable Editor</button>
+            <button id="lecturerDetailsNavBtn" class="nav-btn hidden" type="button" onclick="openAdminView('lecturerPanel')">👩‍🏫 Lecturer Details</button>
         </div>
     </nav>
 
@@ -59,7 +60,7 @@
             <p id="resetMsg" style="margin-top:1rem;"></p>
         </section>
 
-        <!-- 3. TIMETABLE EDITOR + LECTURER DETAILS + BOOKINGS -->
+        <!-- 3. TIMETABLE EDITOR -->
         <section id="editorPanel" class="availability-box hidden">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
                 <h2>Create / Modify Timetable</h2>
@@ -140,16 +141,24 @@
 
             <h3 style="margin-top:2rem;">Current Slots for Selected Section & Day</h3>
             <div id="slotList"></div>
+        </section>
 
-            <div id="lecturerDetailsSection" style="margin-top:2.25rem; scroll-margin-top:90px;">
-                <h3>Lecturer Details</h3>
-                <h4 style="margin-top:0.4rem; color:#cbd5e1; font-size:0.95rem;">Lecturer Login Requests & Accounts</h4>
-                <p style="color:#94a3b8; font-size:0.88rem;">Accept pending logins once; passwords are stored securely as hashes.</p>
-                <div id="teacherList"></div>
-
-                <h3 style="margin-top:2rem;">Slot Booking Requests</h3>
-                <div id="bookingList"></div>
+        <!-- 4. LECTURER DETAILS VIEW -->
+        <section id="lecturerPanel" class="availability-box hidden">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
+                <h2>Lecturer Details</h2>
+                <div style="display:flex; gap:0.5rem;">
+                    <button class="mini-btn btn-secondary" onclick="openAdminView('editorPanel')">← Timetable Editor</button>
+                    <button class="mini-btn btn-secondary" onclick="logout()">Logout</button>
+                </div>
             </div>
+
+            <h3 style="margin-top:1.5rem;">Lecturer Login Requests & Accounts</h3>
+            <p style="color:#94a3b8; font-size:0.88rem;">Accept pending logins once; passwords are stored securely as hashes.</p>
+            <div id="teacherList"></div>
+
+            <h3 style="margin-top:2rem;">Slot Booking Requests</h3>
+            <div id="bookingList"></div>
         </section>
     </main>
 
@@ -158,22 +167,38 @@
         let timetableDoc = null;
 
         function token() { return sessionStorage.getItem("aitAdminToken"); }
+
         function syncNavVisibility(activePanelId) {
-            const navBtn = document.getElementById("lecturerDetailsNavBtn");
-            if (!navBtn) return;
-            navBtn.classList.toggle("hidden", activePanelId !== "editorPanel");
+            const isAuthedView = activePanelId === "editorPanel" || activePanelId === "lecturerPanel";
+            const editorBtn = document.getElementById("timetableTabBtn");
+            const lecturerBtn = document.getElementById("lecturerDetailsNavBtn");
+
+            editorBtn.classList.toggle("hidden", !isAuthedView);
+            lecturerBtn.classList.toggle("hidden", !isAuthedView);
+
+            editorBtn.classList.toggle("active", activePanelId === "editorPanel");
+            lecturerBtn.classList.toggle("active", activePanelId === "lecturerPanel");
         }
+
         function togglePanels(id) {
-            ["loginPanel", "resetPanel", "editorPanel"].forEach(p => document.getElementById(p).classList.add("hidden"));
+            ["loginPanel", "resetPanel", "editorPanel", "lecturerPanel"].forEach(p => {
+                document.getElementById(p).classList.add("hidden");
+            });
             document.getElementById(id).classList.remove("hidden");
             syncNavVisibility(id);
+            window.scrollTo({ top: 0, behavior: "smooth" });
         }
-        async function jumpToLecturerDetails() {
+
+        async function openAdminView(panelId) {
             if (!token()) return;
-            togglePanels("editorPanel");
-            await Promise.all([loadTeachers(), loadBookings()]);
-            document.getElementById("lecturerDetailsSection")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            togglePanels(panelId);
+            if (panelId === "lecturerPanel") {
+                await Promise.all([loadTeachers(), loadBookings()]);
+            } else if (panelId === "editorPanel" && !timetableDoc) {
+                await loadTimetable();
+            }
         }
+
         function toggleSlotInputs() {
             const isLab = document.getElementById("slotType").value === "lab";
             document.getElementById("theoryInputs").classList.toggle("hidden", isLab);
