@@ -24,7 +24,7 @@
         <div class="nav-brand">Dr. AIT Timetable Admin</div>
         <div class="nav-links">
             <a class="nav-btn" href="index.html" style="text-decoration:none;">← Back to Campus App</a>
-            <a id="lecturerBookingNavLink" class="nav-btn hidden" href="teacher.html" style="text-decoration:none;">👩‍🏫 Lecturer Booking</a>
+            <button id="lecturerDetailsNavBtn" class="nav-btn hidden" type="button" onclick="jumpToLecturerDetails()">👩‍🏫 Lecturer Details</button>
         </div>
     </nav>
 
@@ -141,13 +141,15 @@
             <h3 style="margin-top:2rem;">Current Slots for Selected Section & Day</h3>
             <div id="slotList"></div>
 
-            <h3 style="margin-top:2.25rem;">Lecturer Details</h3>
-            <h4 style="margin-top:0.4rem; color:#cbd5e1; font-size:0.95rem;">Lecturer Login Requests & Accounts</h4>
-            <p style="color:#94a3b8; font-size:0.88rem;">Accept pending logins once; passwords are stored securely as hashes.</p>
-            <div id="teacherList"></div>
+            <div id="lecturerDetailsSection" style="margin-top:2.25rem; scroll-margin-top:90px;">
+                <h3>Lecturer Details</h3>
+                <h4 style="margin-top:0.4rem; color:#cbd5e1; font-size:0.95rem;">Lecturer Login Requests & Accounts</h4>
+                <p style="color:#94a3b8; font-size:0.88rem;">Accept pending logins once; passwords are stored securely as hashes.</p>
+                <div id="teacherList"></div>
 
-            <h3 style="margin-top:2.25rem;">Slot Booking Requests</h3>
-            <div id="bookingList"></div>
+                <h3 style="margin-top:2rem;">Slot Booking Requests</h3>
+                <div id="bookingList"></div>
+            </div>
         </section>
     </main>
 
@@ -157,14 +159,20 @@
 
         function token() { return sessionStorage.getItem("aitAdminToken"); }
         function syncNavVisibility(activePanelId) {
-            const navLink = document.getElementById("lecturerBookingNavLink");
-            if (!navLink) return;
-            navLink.classList.toggle("hidden", activePanelId !== "editorPanel");
+            const navBtn = document.getElementById("lecturerDetailsNavBtn");
+            if (!navBtn) return;
+            navBtn.classList.toggle("hidden", activePanelId !== "editorPanel");
         }
         function togglePanels(id) {
             ["loginPanel", "resetPanel", "editorPanel"].forEach(p => document.getElementById(p).classList.add("hidden"));
             document.getElementById(id).classList.remove("hidden");
             syncNavVisibility(id);
+        }
+        async function jumpToLecturerDetails() {
+            if (!token()) return;
+            togglePanels("editorPanel");
+            await Promise.all([loadTeachers(), loadBookings()]);
+            document.getElementById("lecturerDetailsSection")?.scrollIntoView({ behavior: "smooth", block: "start" });
         }
         function toggleSlotInputs() {
             const isLab = document.getElementById("slotType").value === "lab";
