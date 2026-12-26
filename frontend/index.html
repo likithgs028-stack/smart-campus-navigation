@@ -69,46 +69,74 @@
 
         <!-- TAB 2: Class and Lab Availability View -->
         <div id="availability-section-view" class="tab-content">
-            <section class="availability-box">
-                <h2>Class/Lab Availability</h2>
-                <p>Select a classroom or laboratory to check its real-time schedule.</p>
+            <div class="availability-layout" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:1.5rem; align-items:start;">
+                <section class="availability-box">
+                    <h2>Class/Lab Availability</h2>
+                    <p>Select a classroom or laboratory to check its real-time schedule.</p>
 
-                <label for="roomType">Select Room Type:</label>
-                <select id="roomType">
-                    <option value="">Select room type</option>
-                    <option value="Classroom">Classroom</option>
-                    <option value="Laboratory">Laboratory</option>
-                </select>
+                    <label for="roomType">Select Room Type:</label>
+                    <select id="roomType">
+                        <option value="">Select room type</option>
+                        <option value="Classroom">Classroom</option>
+                        <option value="Laboratory">Laboratory</option>
+                    </select>
 
-                <label for="roomSelect">Select Room Number:</label>
-                <select id="roomSelect" disabled>
-                    <option value="">Select a room</option>
-                </select>
+                    <label for="roomSelect">Select Room Number:</label>
+                    <select id="roomSelect" disabled>
+                        <option value="">Select a room</option>
+                    </select>
 
-                <label for="customRoom">Or enter room number manually:</label>
-                <input type="text" id="customRoom" placeholder="Example: C326">
+                    <label for="customRoom">Or enter room number manually:</label>
+                    <input type="text" id="customRoom" placeholder="Example: C326">
 
-                <label id="sectionLabel" for="sectionSelect">Enter Section:</label>
-                <input type="text" id="sectionSelect" placeholder="Example: A, B, C, or D">
+                    <label id="sectionLabel" for="sectionSelect">Enter Section:</label>
+                    <input type="text" id="sectionSelect" placeholder="Example: A, B, C, or D">
 
-                <label id="batchLabel" for="batchSelect">Enter Lab Batch (For Labs Only):</label>
-                <input type="text" id="batchSelect" placeholder="Example: C3 (leave empty for theory)">
+                    <label id="batchLabel" for="batchSelect">Enter Lab Batch (For Labs Only):</label>
+                    <input type="text" id="batchSelect" placeholder="Example: C3 (leave empty for theory)">
 
-                <label for="availabilityDay">Select Day:</label>
-                <select id="availabilityDay">
-                    <option value="">Select day</option>
-                    <option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option>
-                </select>
+                    <label for="availabilityDay">Select Day:</label>
+                    <select id="availabilityDay">
+                        <option value="">Select day</option>
+                        <option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option>
+                    </select>
 
-                <label for="availabilityTime">Select Time:</label>
-                <input type="time" id="availabilityTime">
+                    <label for="availabilityTime">Select Time:</label>
+                    <input type="time" id="availabilityTime">
 
-                <button id="checkAvailabilityButton">Check Availability</button>
+                    <button id="checkAvailabilityButton">Check Availability</button>
 
-                <div id="availabilityResult">
-                    <p>Room availability information will appear here.</p>
-                </div>
-            </section>
+                    <div id="availabilityResult">
+                        <p>Room availability information will appear here.</p>
+                    </div>
+                </section>
+
+                <aside class="timings-guide" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; padding:1.25rem; color:#0f172a;">
+                    <h3 style="margin-top:0; margin-bottom:0.35rem;">🕒 College Period & Break Timings</h3>
+                    <p style="margin:0 0 0.9rem 0; color:#475569; font-size:0.9rem;">
+                        Any time inside a period automatically checks that period's schedule.
+                    </p>
+                    <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
+                        <thead>
+                            <tr style="background:#f1f5f9; text-align:left;">
+                                <th style="padding:7px 8px; border-bottom:1px solid #cbd5e1;">Slot</th>
+                                <th style="padding:7px 8px; border-bottom:1px solid #cbd5e1;">Timing</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Period 1</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">09:00 – 09:55</td></tr>
+                            <tr><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Period 2</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">09:55 – 10:50</td></tr>
+                            <tr style="background:#fef9c3;"><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Morning Break</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">10:50 – 11:10</td></tr>
+                            <tr><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Period 3</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">11:10 – 12:05</td></tr>
+                            <tr><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Period 4</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">12:05 – 13:00</td></tr>
+                            <tr style="background:#e0f2fe;"><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Lunch Break</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">13:00 – 13:45</td></tr>
+                            <tr><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Period 5</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">13:45 – 14:40</td></tr>
+                            <tr><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Period 6</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">14:40 – 15:35</td></tr>
+                            <tr><td style="padding:6px 8px;"><strong>Period 7</strong></td><td style="padding:6px 8px;">15:35 – 16:30</td></tr>
+                        </tbody>
+                    </table>
+                </aside>
+            </div>
         </div>
 
     </main>

@@ -35,71 +35,19 @@ const availabilityResult =
 // =====================================
 
 const campusLocations = [
-    {
-        name: "Central Library",
-        lat: 12.964603,
-        lng: 77.505563
-    },
-    {
-        name: "Dr AIT Auditorium",
-        lat: 12.963446,
-        lng: 77.505928
-    },
-    {
-        name: "Main Gate",
-        lat: 12.964310,
-        lng: 77.505188
-    },
-    {
-        name: "Student Parking",
-        lat: 12.964157,
-        lng: 77.505232
-    },
-    {
-        name: "Ambedkar Park",
-        lat: 12.963021,
-        lng: 77.505350
-    },
-    {
-        name: "Ambedkar Statue",
-        lat: 12.963156,
-        lng: 77.505421
-    },
-    {
-        name: "ISE Department",
-        lat: 12.963763,
-        lng: 77.506467
-    },
-    {
-        name: "Mechanical Department",
-        lat: 12.964046,
-        lng: 77.506642
-    },
-    {
-        name: "college Canteen",
-        lat: 12.964419,
-        lng: 77.505241
-    },
-    {
-        name: "Boys Hostel",
-        lat: 12.966004,
-        lng: 77.505694
-    },
-    {
-        name: "Indoor Stadium",
-        lat: 12.964938,
-        lng: 77.506016
-    },
-    {
-        name: "College Ground",
-        lat: 12.965528,
-        lng: 77.506354
-    },
-    {
-        name: "CSE Department",
-        lat: 12.963209,
-        lng: 77.506152
-    }
+    { name: "Central Library", lat: 12.964603, lng: 77.505563 },
+    { name: "Dr AIT Auditorium", lat: 12.963446, lng: 77.505928 },
+    { name: "Main Gate", lat: 12.964310, lng: 77.505188 },
+    { name: "Student Parking", lat: 12.964157, lng: 77.505232 },
+    { name: "Ambedkar Park", lat: 12.963021, lng: 77.505350 },
+    { name: "Ambedkar Statue", lat: 12.963156, lng: 77.505421 },
+    { name: "ISE Department", lat: 12.963763, lng: 77.506467 },
+    { name: "Mechanical Department", lat: 12.964046, lng: 77.506642 },
+    { name: "college Canteen", lat: 12.964419, lng: 77.505241 },
+    { name: "Boys Hostel", lat: 12.966004, lng: 77.505694 },
+    { name: "Indoor Stadium", lat: 12.964938, lng: 77.506016 },
+    { name: "College Ground", lat: 12.965528, lng: 77.506354 },
+    { name: "CSE Department", lat: 12.963209, lng: 77.506152 }
 ];
 
 // =====================================
@@ -139,20 +87,14 @@ function escapeHTML(value) {
 // 5. CREATE CAMPUS MAP
 // =====================================
 
-const map = L.map("map").setView(
-    [12.9646, 77.505563],
-    17
-);
+const map = L.map("map").setView([12.9646, 77.505563], 17);
 
 const routePane = map.createPane("routePane");
 routePane.style.zIndex = 450;
 
 L.tileLayer(
     "https://tile.openstreetmap.de/{z}/{x}/{y}.png",
-    {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19
-    }
+    { attribution: '&copy; OpenStreetMap contributors', maxZoom: 19 }
 ).addTo(map);
 
 
@@ -160,14 +102,8 @@ L.tileLayer(
 // 6. COLLEGE MARKER
 // =====================================
 
-const campusMarker = L.marker([
-    12.9646,
-    77.50659
-]).addTo(map);
-
-campusMarker.bindPopup(
-    "<b>Dr. Ambedkar Institute of Technology</b>"
-);
+const campusMarker = L.marker([12.9646, 77.50659]).addTo(map);
+campusMarker.bindPopup("<b>Dr. Ambedkar Institute of Technology</b>");
 
 
 // =====================================
@@ -175,22 +111,13 @@ campusMarker.bindPopup(
 // =====================================
 
 campusLocations.forEach(function(location) {
-
-    const marker = L.marker([
-        location.lat,
-        location.lng
-    ]).addTo(map);
-
+    const marker = L.marker([location.lat, location.lng]).addTo(map);
     marker.bindPopup(`
         <b>${escapeHTML(location.name)}</b>
-        <br>
-        Latitude: ${location.lat}
-        <br>
-        Longitude: ${location.lng}
+        <br>Latitude: ${location.lat}
+        <br>Longitude: ${location.lng}
     `);
-
     locationMarkers.set(location.name, marker);
-
 });
 
 
@@ -243,11 +170,8 @@ function findMapLocation(databaseName) {
         "central library": "Central Library",
         "college canteen": "college Canteen"
     };
-
     const resolvedName = aliases[name] || name;
-    return campusLocations.find(function(location) {
-        return location.name.toLowerCase() === resolvedName;
-    });
+    return campusLocations.find(location => location.name.toLowerCase() === resolvedName);
 }
 
 // =====================================
@@ -288,12 +212,10 @@ function runAStar(start, goal) {
         if (current === goal) {
             let path = [current];
             let totalDistance = gScore[current];
-
             while (cameFrom[current]) {
                 current = cameFrom[current];
                 path.unshift(current);
             }
-
             return { path, distance: totalDistance };
         }
 
@@ -302,19 +224,14 @@ function runAStar(start, goal) {
 
         for (let neighbor in neighbors) {
             let tentative_gScore = gScore[current] + neighbors[neighbor];
-
             if (tentative_gScore < gScore[neighbor]) {
                 cameFrom[neighbor] = current;
                 gScore[neighbor] = tentative_gScore;
                 fScore[neighbor] = gScore[neighbor] + heuristic(neighbor, goal);
-
-                if (!openSet.includes(neighbor)) {
-                    openSet.push(neighbor);
-                }
+                if (!openSet.includes(neighbor)) openSet.push(neighbor);
             }
         }
     }
-
     return null;
 }
 
@@ -325,10 +242,7 @@ function buildLiveConnectorCoords(userCoords, targetLoc, distanceMeters) {
             [targetLoc.lat + 0.00012, targetLoc.lng + 0.00012]
         ];
     }
-    return [
-        [userCoords.lat, userCoords.lng],
-        [targetLoc.lat, targetLoc.lng]
-    ];
+    return [[userCoords.lat, userCoords.lng], [targetLoc.lat, targetLoc.lng]];
 }
 
 function getLiveToDestinationInfo() {
@@ -344,9 +258,7 @@ function getLiveToDestinationInfo() {
         return { disabled: true, destName: destLoc.name };
     }
 
-    if (!latestUserCoords) {
-        return { waitingForGps: true, destName: destLoc.name };
-    }
+    if (!latestUserCoords) return { waitingForGps: true, destName: destLoc.name };
 
     const fromLatLng = [latestUserCoords.lat, latestUserCoords.lng];
     const toLatLng = [destLoc.lat, destLoc.lng];
@@ -365,12 +277,10 @@ function getLiveToDestinationInfo() {
     }
     liveRouteLine.bringToFront();
 
-    const walkMinutes = Math.max(1, Math.ceil(distanceMeters / 80));
-
     return {
         destName: destLoc.name,
         distanceMeters,
-        walkMinutes
+        walkMinutes: Math.max(1, Math.ceil(distanceMeters / 80))
     };
 }
 
@@ -538,15 +448,12 @@ function drawLiveStartPathOnMap(userCoords, nearestNode, pathArray, graphDistanc
 }
 
 function drawPathOnMap(pathArray, distance) {
-    if (currentRouteLine) {
-        map.removeLayer(currentRouteLine);
-    }
+    if (currentRouteLine) map.removeLayer(currentRouteLine);
 
-    let latlngs = [];
-    pathArray.forEach(nodeName => {
-        let loc = findMapLocation(nodeName);
-        if (loc) latlngs.push([loc.lat, loc.lng]);
-    });
+    const latlngs = pathArray
+        .map(nodeName => findMapLocation(nodeName))
+        .filter(Boolean)
+        .map(loc => [loc.lat, loc.lng]);
 
     currentRouteLine = L.polyline(latlngs, {
         pane: "routePane",
@@ -643,12 +550,7 @@ function saveCustomRoom(roomNumber, type) {
     );
 
     if (!alreadyExists) {
-        existing.push({
-            roomNumber: cleaned,
-            name: "Custom Room",
-            type: roomKind,
-            isCustom: true
-        });
+        existing.push({ roomNumber: cleaned, name: "Custom Room", type: roomKind, isCustom: true });
         try {
             localStorage.setItem(CUSTOM_ROOMS_STORAGE_KEY, JSON.stringify(existing));
         } catch (error) {
@@ -659,11 +561,7 @@ function saveCustomRoom(roomNumber, type) {
     fetch(`${API_BASE}/rooms`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            roomNumber: cleaned,
-            type: roomKind,
-            name: "Custom Room"
-        })
+        body: JSON.stringify({ roomNumber: cleaned, type: roomKind, name: "Custom Room" })
     })
         .then(res => (res.ok ? res.json() : null))
         .then(data => {
@@ -671,9 +569,7 @@ function saveCustomRoom(roomNumber, type) {
                 const existsInAll = allRooms.some(
                     r => r.roomNumber.toLowerCase() === cleaned.toLowerCase() && r.type === roomKind
                 );
-                if (!existsInAll) {
-                    allRooms.push(data.data);
-                }
+                if (!existsInAll) allRooms.push(data.data);
             }
         })
         .catch(err => console.error("Backend room sync skipped:", err));
@@ -723,9 +619,7 @@ function populateRoomDropdown(selectedType, selectedRoomValue = "") {
         const match = Array.from(roomSelect.options).find(
             opt => opt.value.toLowerCase() === String(selectedRoomValue).toLowerCase()
         );
-        if (match) {
-            roomSelect.value = match.value;
-        }
+        if (match) roomSelect.value = match.value;
     }
 }
 
@@ -768,28 +662,67 @@ roomType.addEventListener("change", function() {
 syncSectionAndBatchInputs(roomType.value);
 
 // =====================================
-// 13. CHECK ROOM AVAILABILITY
+// 13. CHECK ROOM AVAILABILITY (FULL PERIOD RANGE + BREAK/LUNCH)
 // =====================================
 
-const PERIOD_WINDOWS = [
-    { id: 1, start: "09:00", end: "09:55" },
-    { id: 2, start: "09:55", end: "10:50" },
-    { id: 3, start: "11:10", end: "12:05" },
-    { id: 4, start: "12:05", end: "13:00" },
-    { id: 5, start: "13:45", end: "14:40" },
-    { id: 6, start: "14:40", end: "15:35" },
-    { id: 7, start: "15:35", end: "16:30" }
+const SCHEDULE_SLOTS = [
+    { kind: "period", id: 1, label: "Period 1", start: "09:00", end: "09:55" },
+    { kind: "period", id: 2, label: "Period 2", start: "09:55", end: "10:50" },
+    { kind: "break",  id: "morning", label: "Morning Break", start: "10:50", end: "11:10" },
+    { kind: "period", id: 3, label: "Period 3", start: "11:10", end: "12:05" },
+    { kind: "period", id: 4, label: "Period 4", start: "12:05", end: "13:00" },
+    { kind: "break",  id: "lunch", label: "Lunch Break", start: "13:00", end: "13:45" },
+    { kind: "period", id: 5, label: "Period 5", start: "13:45", end: "14:40" },
+    { kind: "period", id: 6, label: "Period 6", start: "14:40", end: "15:35" },
+    { kind: "period", id: 7, label: "Period 7", start: "15:35", end: "16:30" }
 ];
 
-function resolvePeriodStart(timeStr, dayStr) {
-    if (timetableData?.sections) {
-        for (const secKey in timetableData.sections) {
-            const daySched = timetableData.sections[secKey]?.schedule?.[dayStr];
-            if (daySched && daySched[timeStr]) return timeStr;
+function timeToMinutes(timeStr) {
+    const match = String(timeStr || "").match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return null;
+    const h = Number(match[1]);
+    const m = Number(match[2]);
+    if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+    return h * 60 + m;
+}
+
+function resolveScheduleSlot(timeStr) {
+    const mins = timeToMinutes(timeStr);
+    if (mins === null) return null;
+
+    // 1. Check any slot that contains this minute (inclusive of start, exclusive of end)
+    for (const slot of SCHEDULE_SLOTS) {
+        const startMins = timeToMinutes(slot.start);
+        const endMins = timeToMinutes(slot.end);
+        if (mins >= startMins && mins < endMins) {
+            return { slot, isExactEndBoundary: false };
         }
     }
-    const match = PERIOD_WINDOWS.find(p => timeStr >= p.start && timeStr < p.end);
-    return match ? match.start : timeStr;
+
+    // 2. If user picks the exact end boundary of the last period (16:30), report Period 7 ended
+    if (mins === timeToMinutes("16:30")) {
+        return {
+            slot: { kind: "after_hours", label: "After College Hours", start: "16:30", end: "16:30" },
+            isExactEndBoundary: false
+        };
+    }
+
+    return null;
+}
+
+function resolvePeriodStart(timeStr, dayStr) {
+    const resolved = resolveScheduleSlot(timeStr);
+    if (resolved && resolved.slot.kind === "period") {
+        const start = resolved.slot.start;
+        if (timetableData?.sections) {
+            for (const secKey in timetableData.sections) {
+                const daySched = timetableData.sections[secKey]?.schedule?.[dayStr];
+                if (daySched && daySched[start]) return start;
+            }
+        }
+        return start;
+    }
+    return timeStr;
 }
 
 checkAvailabilityButton.addEventListener("click", function() {
@@ -808,9 +741,7 @@ checkAvailabilityButton.addEventListener("click", function() {
 
     saveCustomRoom(selectedRoom, selectedType);
     populateRoomDropdown(selectedType, selectedRoom);
-    if (manualRoom) {
-        customRoom.value = "";
-    }
+    if (manualRoom) customRoom.value = "";
 
     if (!timetableData) {
         availabilityResult.innerHTML = "<p>Timetable data is still loading. Please try again in a moment.</p>";
@@ -824,15 +755,23 @@ checkAvailabilityButton.addEventListener("click", function() {
         room => room.roomNumber.toLowerCase() === selectedRoom.toLowerCase()
     );
 
-    let isOccupied = false;
-    let occupiedMessage = "";
-    const sections = timetableData.sections;
+    const resolvedSlot = resolveScheduleSlot(selectedTime);
 
-    for (const secKey in sections) {
-        const sectionData = sections[secKey];
-        if (sectionData.schedule && sectionData.schedule[selectedDay]) {
-            const daySchedule = sectionData.schedule[selectedDay];
-            const timeSlot = daySchedule[resolvePeriodStart(selectedTime, selectedDay)];
+    let statusHtml = "";
+    if (!resolvedSlot || resolvedSlot.slot.kind === "after_hours") {
+        statusHtml = `<strong style="color: #475569; font-size: 1.25em;">OUTSIDE CLASS HOURS</strong><br><span style="color: #475569;">College periods run from 09:00 to 16:30.</span>`;
+    } else if (resolvedSlot.slot.kind === "break") {
+        statusHtml = `<strong style="color: #b45309; font-size: 1.25em;">${escapeHTML(resolvedSlot.slot.label.toUpperCase())}</strong><br><span style="color: #475569;">${escapeHTML(resolvedSlot.slot.start)} – ${escapeHTML(resolvedSlot.slot.end)} (No regular period).</span>`;
+    } else {
+        const periodKey = resolvePeriodStart(selectedTime, selectedDay);
+        let isOccupied = false;
+        let occupiedMessage = "";
+        const sections = timetableData.sections;
+
+        for (const secKey in sections) {
+            const sectionData = sections[secKey];
+            const daySchedule = sectionData?.schedule?.[selectedDay];
+            const timeSlot = daySchedule?.[periodKey];
 
             if (timeSlot) {
                 if (timeSlot.type === "theory" && timeSlot.room === selectedRoom) {
@@ -849,13 +788,18 @@ checkAvailabilityButton.addEventListener("click", function() {
                     }
                 }
             }
+            if (isOccupied) break;
         }
-        if (isOccupied) break;
+
+        const slotWindowText = `${resolvedSlot.slot.label} (${resolvedSlot.slot.start} – ${resolvedSlot.slot.end})`;
+        statusHtml = isOccupied
+            ? `<strong style="color: #dc2626; font-size: 1.3em;">OCCUPIED</strong><br><span style="color: #475569;">${escapeHTML(occupiedMessage)} • ${escapeHTML(slotWindowText)}</span>`
+            : `<strong style="color: #16a34a; font-size: 1.3em;">FREE</strong><br><span style="color: #475569;">No classes scheduled in ${escapeHTML(slotWindowText)}.</span>`;
     }
 
-    const statusHtml = isOccupied
-        ? `<strong style="color: #dc2626; font-size: 1.3em;">OCCUPIED</strong><br><span style="color: #475569;">${occupiedMessage}</span>`
-        : `<strong style="color: #16a34a; font-size: 1.3em;">FREE</strong><br><span style="color: #475569;">No classes are scheduled to start at this exact time.</span>`;
+    const matchedSlotLabel = resolvedSlot
+        ? `${resolvedSlot.slot.label} (${resolvedSlot.slot.start} – ${resolvedSlot.slot.end})`
+        : "Outside schedule";
 
     availabilityResult.innerHTML = `
         <div style="padding: 16px; background: white; border-radius: 8px; border: 1px solid #cbd5e1; margin-bottom: 16px;">
@@ -865,7 +809,7 @@ checkAvailabilityButton.addEventListener("click", function() {
         <h3>Selection Details</h3>
         <p><strong>Room:</strong> ${escapeHTML(selectedRoom)} (${escapeHTML(roomDetails?.name || "Custom Room")})</p>
         <p><strong>Your Profile:</strong> Section ${escapeHTML(selectedSection || "None")} | Batch ${escapeHTML(selectedBatch || "None")}</p>
-        <p><strong>Checked for:</strong> ${escapeHTML(selectedDay)} at ${escapeHTML(selectedTime)}</p>
+        <p><strong>Checked for:</strong> ${escapeHTML(selectedDay)} at ${escapeHTML(selectedTime)} (${escapeHTML(matchedSlotLabel)})</p>
     `;
 });
 
@@ -877,9 +821,7 @@ async function loadGraph() {
     try {
         const response = await fetch(`${API_BASE}/graph`);
         const responseData = await response.json();
-        if (responseData.status === "success") {
-            campusGraph = responseData.data;
-        }
+        if (responseData.status === "success") campusGraph = responseData.data;
     } catch (error) {
         console.error("Graph loading error:", error);
     }
@@ -950,11 +892,7 @@ locateMeBtn.addEventListener("click", function() {
             console.error("GPS Error:", error);
             alert("Unable to find you. Please make sure Location Services/GPS is turned on.");
         },
-        {
-            enableHighAccuracy: true,
-            maximumAge: 0,
-            timeout: 10000
-        }
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
     );
 });
 
@@ -965,27 +903,23 @@ locateMeBtn.addEventListener("click", function() {
 function switchTab(tabId) {
     console.log("Switching to tab:", tabId);
 
-    // Hide all tabs
     document.querySelectorAll(".tab-content").forEach(tab => {
         tab.classList.remove("active");
-        tab.style.display = "none"; // Force hide
+        tab.style.display = "none";
     });
 
-    // Remove active class from all buttons
     document.querySelectorAll(".nav-btn").forEach(btn => {
         btn.classList.remove("active");
     });
 
-    // Show the selected tab
     const targetTab = document.getElementById(tabId);
     if (targetTab) {
         targetTab.classList.add("active");
-        targetTab.style.display = "block"; // Force show
+        targetTab.style.display = "block";
     } else {
         console.error("Tab not found:", tabId);
     }
 
-    // Highlight clicked button
     if (typeof event !== "undefined" && event && event.currentTarget) {
         event.currentTarget.classList.add("active");
     }
