@@ -29,6 +29,30 @@ const checkAvailabilityButton =
 const availabilityResult =
     document.getElementById("availabilityResult");
 
+// Auto-uppercase text inputs inside Room Availability tab only
+document.querySelectorAll('#availability-section-view input[type="text"]').forEach((input) => {
+    input.setAttribute("autocapitalize", "characters");
+    input.addEventListener("input", () => {
+        if (input.dataset.composing === "true") return;
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        const upper = input.value.toUpperCase();
+        if (input.value !== upper) {
+            input.value = upper;
+            if (typeof start === "number" && typeof end === "number") {
+                input.setSelectionRange(start, end);
+            }
+        }
+    });
+    input.addEventListener("compositionstart", () => {
+        input.dataset.composing = "true";
+    });
+    input.addEventListener("compositionend", () => {
+        input.dataset.composing = "false";
+        input.value = input.value.toUpperCase();
+    });
+});
+
 
 // =====================================
 // 2. ORIGINAL 13 CAMPUS LOCATIONS
@@ -540,7 +564,7 @@ function loadSavedCustomRooms() {
 }
 
 function saveCustomRoom(roomNumber, type) {
-    const cleaned = String(roomNumber || "").trim();
+    const cleaned = String(roomNumber || "").trim().toUpperCase();
     const roomKind = type === "Laboratory" ? "Laboratory" : "Classroom";
     if (!cleaned) return;
 
@@ -647,7 +671,7 @@ function syncSectionAndBatchInputs(selectedType) {
 roomType.addEventListener("change", function() {
     const selectedType = roomType.value;
     customRoom.value = "";
-    availabilityResult.innerHTML = "<p>Choose a room, day and time to continue.</p>";
+    availabilityResult.innerHTML = "<p>Choose a room, day and period to continue.</p>";
     syncSectionAndBatchInputs(selectedType);
 
     if (selectedType === "") {
@@ -684,7 +708,7 @@ function checkRoomInPeriod(selectedRoom, selectedDay, periodStart) {
         const timeSlot = daySchedule?.[periodStart];
         if (!timeSlot) continue;
 
-        if (timeSlot.type === "theory" && timeSlot.room === selectedRoom) {
+        if (timeSlot.type === "theory" && String(timeSlot.room || "").toUpperCase() === selectedRoom) {
             return {
                 occupied: true,
                 message: `Occupied by Section ${secKey} (Theory: ${timeSlot.subject})`
@@ -692,7 +716,7 @@ function checkRoomInPeriod(selectedRoom, selectedDay, periodStart) {
         }
         if (timeSlot.type === "lab" && timeSlot.batches) {
             for (const batchKey in timeSlot.batches) {
-                if (timeSlot.batches[batchKey] === selectedRoom) {
+                if (String(timeSlot.batches[batchKey] || "").toUpperCase() === selectedRoom) {
                     return {
                         occupied: true,
                         message: `Occupied by Lab Batch ${batchKey}`
@@ -706,8 +730,8 @@ function checkRoomInPeriod(selectedRoom, selectedDay, periodStart) {
 
 checkAvailabilityButton.addEventListener("click", function() {
     const selectedType = roomType.value;
-    const manualRoom = customRoom.value.trim();
-    const selectedRoom = manualRoom || roomSelect.value;
+    const manualRoom = customRoom.value.trim().toUpperCase();
+    const selectedRoom = (manualRoom || roomSelect.value).trim().toUpperCase();
     const selectedSection = selectedType === "Laboratory" ? "" : sectionSelect.value.trim().toUpperCase();
     const selectedBatch = selectedType === "Classroom" ? "" : batchSelect.value.trim().toUpperCase();
     const selectedDay = availabilityDay.value;
@@ -735,13 +759,12 @@ checkAvailabilityButton.addEventListener("click", function() {
     );
 
     const slotInfo = PERIOD_SLOT_MAP[selectedPeriodValue];
-    let statusHtml = "";
-
     if (!slotInfo) {
         availabilityResult.innerHTML = "<p>Invalid period selected.</p>";
         return;
     }
 
+    let statusHtml = "";
     if (slotInfo.kind === "break") {
         statusHtml = `<strong style="color: #fde68a; font-size: 1.25em;">${escapeHTML(slotInfo.label.toUpperCase())}</strong><br><span>${escapeHTML(slotInfo.start)} – ${escapeHTML(slotInfo.end)} (Break time).</span>`;
     } else {

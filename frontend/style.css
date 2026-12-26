@@ -418,3 +418,8 @@ button:hover {
         height: 320px;
     }
 }
+
+/* Auto-uppercase all text inputs inside Room Availability only */
+#availability-section-view input[type="text"] {
+    text-transform: uppercase;
+}
