@@ -39,6 +39,10 @@ function normalizePhone(phone = "") {
     return String(phone).replace(/[^\d+]/g, "");
 }
 
+function isValidDateKey(dateKey) {
+    return typeof dateKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateKey);
+}
+
 async function seedTimetableIfEmpty() {
     const col = db.collection("timetable_config");
     const existing = await col.findOne({ _id: "active_timetable" });
@@ -329,6 +333,122 @@ app.delete("/api/admin/timetable/slot", requireAdmin, async (req, res) => {
             } else if (startTime) {
                 delete secSchedule[startTime];
             }
+            await col.updateOne({ _id: "active_timetable" }, { $set: { sections: doc.sections } });
+        }
+
+        const updated = await col.findOne({ _id: "active_timetable" });
+        res.json({ status: "success", data: updated });
+    } catch (error) {
+        res.status(400).json({ status: "error", message: error.message });
+    }
+});
+
+// Create or Modify Date-Specific (YYYY-MM-DD) OR Week-Number (1-5) Timetable Override
+app.put("/api/admin/timetable/override", requireAdmin, async (req, res) => {
+    try {
+        const {
+            section,
+            overrideType = "date",
+            dateKey,
+            weekNumber,
+            day,
+            slotType,
+            periodStart,
+            labBlock,
+            subject,
+            room,
+            batches,
+            freeSlot
+        } = req.body;
+
+        const col = db.collection("timetable_config");
+        const doc = await col.findOne({ _id: "active_timetable" });
+        const secDoc = doc.sections?.[section];
+        if (!secDoc) {
+            return res.status(404).json({ status: "error", message: "Section not found." });
+        }
+
+        let slotPayload = null;
+        if (freeSlot) {
+            slotPayload = { type: "free" };
+        } else if (slotType === "lab") {
+            slotPayload = { type: "lab", batches: batches || {} };
+        } else {
+            slotPayload = { type: "theory", subject: subject || "", room: room || "" };
+        }
+
+        const periodKeys = slotType === "lab" && labBlock && LAB_BLOCKS[labBlock]
+            ? LAB_BLOCKS[labBlock]
+            : [periodStart];
+
+        if (!periodKeys[0] || !PERIOD_SLOTS.some(p => p.start === periodKeys[0])) {
+            return res.status(400).json({ status: "error", message: "Valid periodStart or labBlock is required." });
+        }
+
+        if (overrideType === "week") {
+            const weekKey = String(weekNumber || "").trim();
+            if (!["1", "2", "3", "4", "5"].includes(weekKey)) {
+                return res.status(400).json({ status: "error", message: "weekNumber must be 1 to 5." });
+            }
+            if (!day) {
+                return res.status(400).json({ status: "error", message: "day is required for week overrides." });
+            }
+            secDoc.weekOverridesByNumber = secDoc.weekOverridesByNumber || {};
+            secDoc.weekOverridesByNumber[weekKey] = secDoc.weekOverridesByNumber[weekKey] || {};
+            const dayMap = secDoc.weekOverridesByNumber[weekKey][day] || (secDoc.weekOverridesByNumber[weekKey][day] = {});
+            periodKeys.forEach(startTime => {
+                dayMap[startTime] = slotPayload;
+            });
+        } else {
+            if (!isValidDateKey(dateKey)) {
+                return res.status(400).json({ status: "error", message: "dateKey must be YYYY-MM-DD." });
+            }
+            secDoc.weekOverrides = secDoc.weekOverrides || {};
+            const dateMap = secDoc.weekOverrides[dateKey] || (secDoc.weekOverrides[dateKey] = {});
+            periodKeys.forEach(startTime => {
+                dateMap[startTime] = slotPayload;
+            });
+        }
+
+        await col.updateOne({ _id: "active_timetable" }, { $set: { sections: doc.sections } });
+        const updated = await col.findOne({ _id: "active_timetable" });
+        res.json({ status: "success", data: updated });
+    } catch (error) {
+        res.status(400).json({ status: "error", message: error.message });
+    }
+});
+
+// Delete a Date-Specific or Week-Number Override
+app.delete("/api/admin/timetable/override", requireAdmin, async (req, res) => {
+    try {
+        const { section, overrideType = "date", dateKey, weekNumber, day, startTime, labBlock } = req.body;
+        const col = db.collection("timetable_config");
+        const doc = await col.findOne({ _id: "active_timetable" });
+        const secDoc = doc.sections?.[section];
+
+        if (secDoc) {
+            const periodKeys = labBlock && LAB_BLOCKS[labBlock]
+                ? LAB_BLOCKS[labBlock]
+                : (startTime ? [startTime] : []);
+
+            if (overrideType === "week") {
+                const weekKey = String(weekNumber || "").trim();
+                const dayMap = secDoc.weekOverridesByNumber?.[weekKey]?.[day];
+                if (dayMap) {
+                    if (periodKeys.length) {
+                        periodKeys.forEach(t => delete dayMap[t]);
+                    } else {
+                        delete secDoc.weekOverridesByNumber[weekKey][day];
+                    }
+                }
+            } else if (secDoc.weekOverrides?.[dateKey]) {
+                if (periodKeys.length) {
+                    periodKeys.forEach(t => delete secDoc.weekOverrides[dateKey][t]);
+                } else {
+                    delete secDoc.weekOverrides[dateKey];
+                }
+            }
+
             await col.updateOne({ _id: "active_timetable" }, { $set: { sections: doc.sections } });
         }
 
