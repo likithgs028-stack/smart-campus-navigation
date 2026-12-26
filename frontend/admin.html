@@ -24,7 +24,7 @@
         <div class="nav-brand">Dr. AIT Timetable Admin</div>
         <div class="nav-links">
             <a class="nav-btn" href="index.html" style="text-decoration:none;">← Back to Campus App</a>
-            <a class="nav-btn" href="teacher.html" style="text-decoration:none;">👩‍🏫 Teacher Booking</a>
+            <a class="nav-btn" href="teacher.html" style="text-decoration:none;">👩‍🏫 Lecturer Booking</a>
         </div>
     </nav>
 
@@ -32,7 +32,7 @@
         <!-- 1. LOGIN -->
         <section id="loginPanel" class="search-box">
             <h2>Admin Login</h2>
-            <p>Enter password to create, edit, or delete theory periods, 2-period lab blocks, teacher requests, and slot bookings.</p>
+            <p>Enter password to create, edit, or delete theory periods, 2-period lab blocks, lecturer requests, and slot bookings.</p>
             <label for="adminPassword">Password</label>
             <input type="password" id="adminPassword" placeholder="Enter admin password">
             <button onclick="login()">Unlock Timetable Editor</button>
@@ -59,7 +59,7 @@
             <p id="resetMsg" style="margin-top:1rem;"></p>
         </section>
 
-        <!-- 3. TIMETABLE EDITOR + TEACHER REQUESTS + BOOKINGS -->
+        <!-- 3. TIMETABLE EDITOR + LECTURER DETAILS + BOOKINGS -->
         <section id="editorPanel" class="availability-box hidden">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
                 <h2>Create / Modify Timetable</h2>
@@ -141,7 +141,8 @@
             <h3 style="margin-top:2rem;">Current Slots for Selected Section & Day</h3>
             <div id="slotList"></div>
 
-            <h3 style="margin-top:2.25rem;">Teacher Login Requests & Accounts</h3>
+            <h3 style="margin-top:2.25rem;">Lecturer Details</h3>
+            <h4 style="margin-top:0.4rem; color:#cbd5e1; font-size:0.95rem;">Lecturer Login Requests & Accounts</h4>
             <p style="color:#94a3b8; font-size:0.88rem;">Accept pending logins once; passwords are stored securely as hashes.</p>
             <div id="teacherList"></div>
 
@@ -232,7 +233,7 @@
                         <button class="mini-btn btn-secondary" onclick="updateTeacher('${t.username}', 'delete')">Delete</button>
                     </div>
                 </div>
-            `).join("") : "<p>No teacher accounts yet.</p>";
+            `).join("") : "<p>No lecturer accounts yet.</p>";
         }
 
         async function updateTeacher(username, action) {
