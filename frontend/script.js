@@ -1,5 +1,6 @@
 const API_BASE = "https://smart-campus-backend-kul3.onrender.com/api";
 const LIVE_LOCATION_VALUE = "__LIVE_LOCATION__";
+const CUSTOM_ROOMS_STORAGE_KEY = "dr_ait_custom_rooms_v1";
 
 // =====================================
 // 1. HTML ELEMENTS
@@ -583,9 +584,17 @@ async function loadRooms() {
 
         allRooms = responseData.data;
         roomType.disabled = false;
+
+        if (roomType.value) {
+            populateRoomDropdown(roomType.value, roomSelect.value);
+        }
     } catch (error) {
         console.error("Room loading error:", error);
-        availabilityResult.innerHTML = "<p>Unable to load rooms. Check backend connection.</p>";
+        roomType.disabled = false;
+        if (roomType.value) {
+            populateRoomDropdown(roomType.value, roomSelect.value);
+        }
+        availabilityResult.innerHTML = "<p>Unable to load rooms. Check backend connection (saved custom rooms are still available).</p>";
     }
 }
 
@@ -607,20 +616,70 @@ async function loadTimetable() {
 }
 
 // =====================================
-// 12. UPDATE ROOM DROPDOWN
+// 12. UPDATE ROOM DROPDOWN + PERSIST MANUAL ROOMS
 // =====================================
 
-roomType.addEventListener("change", function() {
-    const selectedType = roomType.value;
+function loadSavedCustomRooms() {
+    try {
+        const raw = localStorage.getItem(CUSTOM_ROOMS_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (error) {
+        console.error("Failed to read saved custom rooms:", error);
+        return [];
+    }
+}
+
+function saveCustomRoom(roomNumber, type) {
+    const cleaned = String(roomNumber || "").trim();
+    const roomKind = type || "Classroom";
+    if (!cleaned) return;
+
+    const existing = loadSavedCustomRooms();
+    const alreadyExists = existing.some(
+        room => room.roomNumber.toLowerCase() === cleaned.toLowerCase() && room.type === roomKind
+    );
+
+    if (!alreadyExists) {
+        existing.push({
+            roomNumber: cleaned,
+            name: "Custom Room",
+            type: roomKind,
+            isCustom: true
+        });
+        try {
+            localStorage.setItem(CUSTOM_ROOMS_STORAGE_KEY, JSON.stringify(existing));
+        } catch (error) {
+            console.error("Failed to save custom room:", error);
+        }
+    }
+}
+
+function getCombinedRoomsForType(selectedType) {
+    const dbMatches = allRooms.filter(room => room.type === selectedType);
+    const customMatches = loadSavedCustomRooms().filter(room => room.type === selectedType);
+
+    const seen = new Set(dbMatches.map(room => room.roomNumber.toLowerCase()));
+    const merged = [...dbMatches];
+
+    customMatches.forEach(room => {
+        const key = room.roomNumber.toLowerCase();
+        if (!seen.has(key)) {
+            seen.add(key);
+            merged.push(room);
+        }
+    });
+
+    return merged;
+}
+
+function populateRoomDropdown(selectedType, selectedRoomValue = "") {
     roomSelect.innerHTML = '<option value="">Select a room</option>';
     roomSelect.disabled = true;
-    customRoom.value = "";
-    availabilityResult.innerHTML = "<p>Choose a room, day and time to continue.</p>";
 
-    if (selectedType === "") return;
+    if (!selectedType) return;
 
-    const filteredRooms = allRooms.filter(room => room.type === selectedType);
-
+    const filteredRooms = getCombinedRoomsForType(selectedType);
     if (filteredRooms.length === 0) {
         availabilityResult.innerHTML = "<p>No rooms found for this room type.</p>";
         return;
@@ -629,11 +688,35 @@ roomType.addEventListener("change", function() {
     filteredRooms.forEach(room => {
         const option = document.createElement("option");
         option.value = room.roomNumber;
-        option.textContent = room.roomNumber + " - " + room.name;
+        option.textContent = room.isCustom
+            ? `${room.roomNumber} - ${room.name} (Saved)`
+            : `${room.roomNumber} - ${room.name}`;
         roomSelect.appendChild(option);
     });
 
     roomSelect.disabled = false;
+    if (selectedRoomValue) {
+        const match = Array.from(roomSelect.options).find(
+            opt => opt.value.toLowerCase() === String(selectedRoomValue).toLowerCase()
+        );
+        if (match) {
+            roomSelect.value = match.value;
+        }
+    }
+}
+
+roomType.addEventListener("change", function() {
+    const selectedType = roomType.value;
+    customRoom.value = "";
+    availabilityResult.innerHTML = "<p>Choose a room, day and time to continue.</p>";
+
+    if (selectedType === "") {
+        roomSelect.innerHTML = '<option value="">Select a room</option>';
+        roomSelect.disabled = true;
+        return;
+    }
+
+    populateRoomDropdown(selectedType);
 });
 
 // =====================================
@@ -655,7 +738,7 @@ function resolvePeriodStart(timeStr, dayStr) {
         for (const secKey in timetableData.sections) {
             const daySched = timetableData.sections[secKey]?.schedule?.[dayStr];
             if (daySched && daySched[timeStr]) return timeStr;
-            }
+        }
     }
     const match = PERIOD_WINDOWS.find(p => timeStr >= p.start && timeStr < p.end);
     return match ? match.start : timeStr;
@@ -663,7 +746,8 @@ function resolvePeriodStart(timeStr, dayStr) {
 
 checkAvailabilityButton.addEventListener("click", function() {
     const selectedType = roomType.value;
-    const selectedRoom = customRoom.value.trim() || roomSelect.value;
+    const manualRoom = customRoom.value.trim();
+    const selectedRoom = manualRoom || roomSelect.value;
     const selectedSection = sectionSelect.value;
     const selectedBatch = batchSelect.value;
     const selectedDay = availabilityDay.value;
@@ -674,12 +758,23 @@ checkAvailabilityButton.addEventListener("click", function() {
         return;
     }
 
+    saveCustomRoom(selectedRoom, selectedType);
+    populateRoomDropdown(selectedType, selectedRoom);
+    if (manualRoom) {
+        customRoom.value = "";
+    }
+
     if (!timetableData) {
         availabilityResult.innerHTML = "<p>Timetable data is still loading. Please try again in a moment.</p>";
         return;
     }
 
-    const roomDetails = allRooms.find(room => room.roomNumber.toLowerCase() === selectedRoom.toLowerCase());
+    const combinedRooms = getCombinedRoomsForType(selectedType);
+    const roomDetails = combinedRooms.find(
+        room => room.roomNumber.toLowerCase() === selectedRoom.toLowerCase()
+    ) || allRooms.find(
+        room => room.roomNumber.toLowerCase() === selectedRoom.toLowerCase()
+    );
 
     let isOccupied = false;
     let occupiedMessage = "";
@@ -720,7 +815,7 @@ checkAvailabilityButton.addEventListener("click", function() {
             ${statusHtml}
         </div>
         <h3>Selection Details</h3>
-        <p><strong>Room:</strong> ${escapeHTML(selectedRoom)} (${escapeHTML(roomDetails?.name || "Unknown")})</p>
+        <p><strong>Room:</strong> ${escapeHTML(selectedRoom)} (${escapeHTML(roomDetails?.name || "Custom Room")})</p>
         <p><strong>Your Profile:</strong> Section ${escapeHTML(selectedSection || "None")} | Batch ${escapeHTML(selectedBatch || "None")}</p>
         <p><strong>Checked for:</strong> ${escapeHTML(selectedDay)} at ${escapeHTML(selectedTime)}</p>
     `;
