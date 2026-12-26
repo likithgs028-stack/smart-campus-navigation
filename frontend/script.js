@@ -632,7 +632,7 @@ function loadSavedCustomRooms() {
 
 function saveCustomRoom(roomNumber, type) {
     const cleaned = String(roomNumber || "").trim();
-    const roomKind = type || "Classroom";
+    const roomKind = type === "Laboratory" ? "Laboratory" : "Classroom";
     if (!cleaned) return;
 
     const existing = loadSavedCustomRooms();
@@ -653,6 +653,28 @@ function saveCustomRoom(roomNumber, type) {
             console.error("Failed to save custom room:", error);
         }
     }
+
+    fetch(`${API_BASE}/rooms`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            roomNumber: cleaned,
+            type: roomKind,
+            name: "Custom Room"
+        })
+    })
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+            if (data?.status === "success" && data.data) {
+                const existsInAll = allRooms.some(
+                    r => r.roomNumber.toLowerCase() === cleaned.toLowerCase() && r.type === roomKind
+                );
+                if (!existsInAll) {
+                    allRooms.push(data.data);
+                }
+            }
+        })
+        .catch(err => console.error("Backend room sync skipped:", err));
 }
 
 function getCombinedRoomsForType(selectedType) {
@@ -748,8 +770,8 @@ checkAvailabilityButton.addEventListener("click", function() {
     const selectedType = roomType.value;
     const manualRoom = customRoom.value.trim();
     const selectedRoom = manualRoom || roomSelect.value;
-    const selectedSection = sectionSelect.value;
-    const selectedBatch = batchSelect.value;
+    const selectedSection = sectionSelect.value.trim().toUpperCase();
+    const selectedBatch = batchSelect.value.trim().toUpperCase();
     const selectedDay = availabilityDay.value;
     const selectedTime = availabilityTime.value;
 
