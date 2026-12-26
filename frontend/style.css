@@ -13,7 +13,9 @@
     --shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.7);
 }
 
-* {
+*,
+*::before,
+*::after {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
@@ -23,12 +25,21 @@ body {
     font-family: 'Plus Jakarta Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     min-height: 100vh;
     /* Uses your local campus photo blended with a dark gradient overlay */
-    background: linear-gradient(rgba(2, 6, 23, 0.88), rgba(15, 23, 42, 0.92)), 
+    background: linear-gradient(rgba(2, 6, 23, 0.88), rgba(15, 23, 42, 0.92)),
                 url('images/campus.jpg') no-repeat center center fixed;
     background-size: cover;
     color: var(--text-main);
     line-height: 1.5;
-    padding: 2rem 1rem;
+    padding: 90px 1rem 2rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    animation: slideUpFade 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+main {
+    width: 100%;
+    max-width: 960px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -61,9 +72,10 @@ header p {
 }
 
 /* Glassmorphism Card Style for Sections */
-.search-box, 
-.availability-box, 
-.map-container {
+.search-box,
+.availability-box,
+.map-container,
+#periodTimingsCard {
     background: var(--bg-glass);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
@@ -72,8 +84,58 @@ header p {
     box-shadow: var(--shadow);
     margin-bottom: 2rem;
     width: 100%;
-    max-width: 800px;
     border: 1px solid var(--border-glass);
+    transition: transform 0.25s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.search-box,
+.map-container {
+    max-width: 800px;
+}
+
+.availability-box {
+    max-width: 100%;
+    margin-bottom: 0;
+}
+
+#periodTimingsCard {
+    max-width: 320px;
+    padding: 1.4rem;
+    margin-bottom: 0;
+    color: var(--text-main);
+}
+
+#periodTimingsCard h3 {
+    color: var(--text-main);
+    font-size: 1.05rem;
+}
+
+#periodTimingsCard p {
+    color: var(--text-muted) !important;
+}
+
+#periodTimingsCard table {
+    color: var(--text-main);
+    border-color: var(--border-glass) !important;
+}
+
+#periodTimingsCard thead tr {
+    background: rgba(30, 41, 59, 0.9) !important;
+}
+
+#periodTimingsCard tbody tr[style*="fef9c3"] {
+    background: rgba(245, 158, 11, 0.18) !important;
+    color: #fde68a;
+}
+
+#periodTimingsCard tbody tr[style*="e0f2fe"] {
+    background: rgba(56, 189, 248, 0.18) !important;
+    color: #bae6fd;
+}
+
+#periodTimingsCard td,
+#periodTimingsCard th {
+    border-color: var(--border-glass) !important;
 }
 
 h2 {
@@ -108,7 +170,9 @@ label {
     letter-spacing: 0.05em;
 }
 
-select, input[type="text"], input[type="time"] {
+select,
+input[type="text"],
+input[type="time"] {
     width: 100%;
     padding: 0.85rem 1rem;
     border: 1px solid rgba(255, 255, 255, 0.1);
@@ -116,11 +180,20 @@ select, input[type="text"], input[type="time"] {
     font-size: 0.95rem;
     background-color: rgba(30, 41, 59, 0.75);
     color: var(--text-main);
-    transition: all 0.2s ease;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     outline: none;
 }
 
-select:focus, input[type="text"]:focus, input[type="time"]:focus {
+select:disabled,
+input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background-color: rgba(15, 23, 42, 0.65);
+}
+
+select:focus,
+input[type="text"]:focus,
+input[type="time"]:focus {
     border-color: var(--primary-color);
     box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.2);
     background-color: rgba(30, 41, 59, 0.95);
@@ -179,7 +252,8 @@ button:active {
 /* =========================================
    RESULTS & MAP
 ========================================= */
-#result, #availabilityResult {
+#result,
+#availabilityResult {
     margin-top: 1.25rem;
     padding: 1rem;
     background-color: rgba(15, 23, 42, 0.6);
@@ -192,6 +266,16 @@ button:active {
     border-bottom: 1px solid var(--border-glass);
 }
 
+#availabilityResult > div[style*="background: white"] {
+    background: rgba(15, 23, 42, 0.9) !important;
+    border-color: var(--border-glass) !important;
+    color: var(--text-main) !important;
+}
+
+#availabilityResult span[style*="color: #475569"] {
+    color: var(--text-muted) !important;
+}
+
 #map {
     height: 400px;
     width: 100%;
@@ -202,67 +286,8 @@ button:active {
 }
 
 /* =========================================
-   MOBILE RESPONSIVENESS
-========================================= */
-@media (max-width: 600px) {
-    body {
-        padding: 10px;
-    }
-    
-    header h1 {
-        font-size: 1.75rem;
-    }
-    
-    .search-box, .availability-box, .map-container {
-        padding: 1.25rem;
-    }
-    
-    #map {
-        height: 320px;
-    }
-}
-
-/* =========================================
-   UI ANIMATIONS & INTERACTIONS
-========================================= */
-
-@keyframes slideUpFade {
-    0% {
-        opacity: 0;
-        transform: translateY(20px);
-    }
-    100% {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-body {
-    animation: slideUpFade 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.search-box, 
-.availability-box, 
-.map-container {
-    transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
-}
-
-.search-box:hover, 
-.availability-box:hover, 
-.map-container:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
-    border-color: rgba(45, 212, 191, 0.3);
-}
-
-select, input[type="text"], input[type="time"] {
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* =========================================
    TOP NAVIGATION BAR & TAB SYSTEM
 ========================================= */
-
 .top-nav {
     position: fixed;
     top: 0;
@@ -293,6 +318,7 @@ select, input[type="text"], input[type="time"] {
 .nav-links {
     display: flex;
     gap: 1rem;
+    flex-wrap: wrap;
 }
 
 .nav-btn {
@@ -326,7 +352,7 @@ select, input[type="text"], input[type="time"] {
 .tab-content {
     display: none;
     width: 100%;
-    max-width: 800px;
+    max-width: 960px;
     animation: slideUpFade 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
@@ -334,18 +360,67 @@ select, input[type="text"], input[type="time"] {
     display: block;
 }
 
-/* Adjust body padding to account for fixed navbar */
-body {
-    padding-top: 90px !important;
+/* =========================================
+   UI ANIMATIONS & 3D TILT
+========================================= */
+@keyframes slideUpFade {
+    0% {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.search-box:hover,
+.availability-box:hover,
+.map-container:hover,
+#periodTimingsCard:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+    border-color: rgba(45, 212, 191, 0.3);
 }
 
 /* =========================================
-   3D TILT INTERACTIVE EFFECT
+   MOBILE RESPONSIVENESS
 ========================================= */
-.search-box, 
-.availability-box, 
-.map-container {
-    transform-style: preserve-3d;
-    perspective: 1000px;
-    transition: transform 0.1s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+@media (max-width: 600px) {
+    body {
+        padding: 84px 10px 16px;
+    }
+
+    .top-nav {
+        padding: 0 0.75rem;
+        height: auto;
+        min-height: 64px;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    .nav-links {
+        gap: 0.4rem;
+    }
+
+    .nav-btn {
+        padding: 0.4rem 0.65rem;
+        font-size: 0.8rem;
+    }
+
+    header h1 {
+        font-size: 1.75rem;
+    }
+
+    .search-box,
+    .availability-box,
+    .map-container,
+    #periodTimingsCard {
+        padding: 1.25rem;
+        max-width: 100%;
+    }
+
+    #map {
+        height: 320px;
+    }
 }
