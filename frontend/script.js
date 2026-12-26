@@ -727,10 +727,26 @@ function populateRoomDropdown(selectedType, selectedRoomValue = "") {
     }
 }
 
+function syncSectionAndBatchInputs(selectedType) {
+    if (selectedType === "Classroom") {
+        sectionSelect.disabled = false;
+        batchSelect.value = "";
+        batchSelect.disabled = true;
+    } else if (selectedType === "Laboratory") {
+        batchSelect.disabled = false;
+        sectionSelect.value = "";
+        sectionSelect.disabled = true;
+    } else {
+        sectionSelect.disabled = false;
+        batchSelect.disabled = false;
+    }
+}
+
 roomType.addEventListener("change", function() {
     const selectedType = roomType.value;
     customRoom.value = "";
     availabilityResult.innerHTML = "<p>Choose a room, day and time to continue.</p>";
+    syncSectionAndBatchInputs(selectedType);
 
     if (selectedType === "") {
         roomSelect.innerHTML = '<option value="">Select a room</option>';
@@ -740,6 +756,8 @@ roomType.addEventListener("change", function() {
 
     populateRoomDropdown(selectedType);
 });
+
+syncSectionAndBatchInputs(roomType.value);
 
 // =====================================
 // 13. CHECK ROOM AVAILABILITY
@@ -770,8 +788,8 @@ checkAvailabilityButton.addEventListener("click", function() {
     const selectedType = roomType.value;
     const manualRoom = customRoom.value.trim();
     const selectedRoom = manualRoom || roomSelect.value;
-    const selectedSection = sectionSelect.value.trim().toUpperCase();
-    const selectedBatch = batchSelect.value.trim().toUpperCase();
+    const selectedSection = selectedType === "Laboratory" ? "" : sectionSelect.value.trim().toUpperCase();
+    const selectedBatch = selectedType === "Classroom" ? "" : batchSelect.value.trim().toUpperCase();
     const selectedDay = availabilityDay.value;
     const selectedTime = availabilityTime.value;
 
