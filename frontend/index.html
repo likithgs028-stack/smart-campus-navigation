@@ -12,8 +12,41 @@
     <!-- External Stylesheet -->
     <link rel="stylesheet" href="style.css">
     <style>
+        #availability-section-view > div {
+            display: flex !important;
+            justify-content: center !important;
+            max-width: 1120px !important;
+            margin: 0 auto !important;
+        }
+        #availability-section-view .availability-box {
+            max-width: 1080px !important;
+            width: 100% !important;
+        }
+        .student-header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            flex-wrap: wrap;
+            border-bottom: 1px solid var(--border-glass);
+            padding-bottom: 0.75rem;
+            margin-bottom: 0.75rem;
+        }
+        .student-header-row h2 {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+        #refreshTimetableBtn {
+            width: auto !important;
+            margin-top: 0 !important;
+            padding: 0.55rem 1rem !important;
+            font-size: 0.9rem !important;
+            background: #334155 !important;
+            box-shadow: none !important;
+        }
         .timetable-grid-wrap { width: 100%; overflow-x: auto; margin-top: 1rem; }
-        .student-timetable { width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 720px; }
+        .student-timetable { width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 760px; }
         .student-timetable th, .student-timetable td {
             border: 1px solid rgba(255,255,255,0.14);
             padding: 0.55rem 0.6rem;
@@ -86,7 +119,10 @@
         <div id="availability-section-view" class="tab-content">
             <div>
                 <section class="availability-box">
-                    <h2>Student Timetable</h2>
+                    <div class="student-header-row">
+                        <h2>Student Timetable</h2>
+                        <button id="refreshTimetableBtn" type="button">🔄 Refresh Live Data</button>
+                    </div>
                     <p>Select Branch, Semester, and Section to load the latest timetable (updates automatically after admin edits & approved lecturer bookings).</p>
 
                     <label for="studentBranch">Select Engineering Branch:</label>
@@ -123,39 +159,10 @@
                         <option value="">Select section</option>
                     </select>
 
-                    <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
-                        <button id="loadStudentTimetableBtn" type="button" style="flex:1; min-width:180px;">Show Full Timetable</button>
-                        <button id="refreshTimetableBtn" type="button" style="flex:0 1 auto; width:auto; background:#334155; box-shadow:none;">Refresh Live Data</button>
-                    </div>
-
                     <div id="studentTimetableResult">
                         <p>Select Branch, Semester, and Section to view the full weekly timetable.</p>
                     </div>
                 </section>
-
-                <aside id="periodTimingsCard">
-                    <h3>🕒 Period, Break & Lunch Timings</h3>
-                    <p>Reference timings for all periods and breaks.</p>
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Period / Break</th>
-                                <th>Time</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr><td><strong>Period 1</strong></td><td>09:00 – 09:55</td></tr>
-                            <tr><td><strong>Period 2</strong></td><td>09:55 – 10:50</td></tr>
-                            <tr><td><strong>Morning Break</strong></td><td>10:50 – 11:10</td></tr>
-                            <tr><td><strong>Period 3</strong></td><td>11:10 – 12:05</td></tr>
-                            <tr><td><strong>Period 4</strong></td><td>12:05 – 13:00</td></tr>
-                            <tr><td><strong>Lunch Break</strong></td><td>13:00 – 13:45</td></tr>
-                            <tr><td><strong>Period 5</strong></td><td>13:45 – 14:40</td></tr>
-                            <tr><td><strong>Period 6</strong></td><td>14:40 – 15:35</td></tr>
-                            <tr><td><strong>Period 7</strong></td><td>15:35 – 16:30</td></tr>
-                        </tbody>
-                    </table>
-                </aside>
             </div>
         </div>
 

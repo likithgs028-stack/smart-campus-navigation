@@ -834,16 +834,36 @@ const PERIOD_ROWS = [
     { type: "period", start: "15:35", label: "P7 (15:35–16:30)" }
 ];
 
-function formatSlotCell(slot) {
+function getSectionLabSubjects(schedule) {
+    const subjects = new Set();
+    if (!schedule) return [];
+    for (const day of Object.keys(schedule)) {
+        const daySlots = schedule[day] || {};
+        for (const timeKey of Object.keys(daySlots)) {
+            const slot = daySlots[timeKey];
+            if (slot?.type === "theory" && slot.subject && /lab/i.test(slot.subject)) {
+                subjects.add(slot.subject.trim());
+            }
+        }
+    }
+    return Array.from(subjects);
+}
+
+function formatSlotCell(slot, fallbackLabs = []) {
     if (!slot) return `<span style="color:#64748b;">Free</span>`;
     if (slot.type === "theory") {
         return `<strong>${escapeHTML(slot.subject || "Theory")}</strong><br><span style="color:#94a3b8;">Room: ${escapeHTML(slot.room || "-")}</span>`;
     }
     if (slot.type === "lab") {
-        const batches = Object.entries(slot.batches || {})
-            .map(([b, r]) => `${escapeHTML(b)}→${escapeHTML(r)}`)
-            .join(", ");
-        return `<strong>Lab</strong><br><span style="color:#94a3b8;">${batches || "-"}</span>`;
+        const labTitle = slot.subject || slot.labName || slot.name || (fallbackLabs.length ? fallbackLabs.join(" / ") : "Lab");
+        const batchEntries = Object.entries(slot.batches || {});
+        const batchesHtml = batchEntries.length
+            ? batchEntries.map(([b, r]) => {
+                const batchLab = slot.batchSubjects?.[b] || labTitle;
+                return `${escapeHTML(b)}: <strong>${escapeHTML(batchLab)}</strong> (${escapeHTML(r)})`;
+            }).join("<br>")
+            : `<strong>${escapeHTML(labTitle)}</strong>`;
+        return `<span style="color:#2dd4bf; font-weight:600;">Lab</span><br><span style="color:#cbd5e1;">${batchesHtml}</span>`;
     }
     return escapeHTML(JSON.stringify(slot));
 }
@@ -887,6 +907,8 @@ async function renderStudentTimetable(forceRefresh = false) {
         return;
     }
 
+    const fallbackLabs = getSectionLabSubjects(schedule);
+
     const rowsHtml = PERIOD_ROWS.map(row => {
         if (row.type === "break") {
             return `<tr class="break-row"><td>${row.label}</td><td colspan="6">Break</td></tr>`;
@@ -894,7 +916,7 @@ async function renderStudentTimetable(forceRefresh = false) {
         if (row.type === "lunch") {
             return `<tr class="lunch-row"><td>${row.label}</td><td colspan="6">Lunch Break</td></tr>`;
         }
-        const cells = DAYS_ORDER.map(d => `<td>${formatSlotCell(schedule?.[d]?.[row.start])}</td>`).join("");
+        const cells = DAYS_ORDER.map(d => `<td>${formatSlotCell(schedule?.[d]?.[row.start], fallbackLabs)}</td>`).join("");
         return `<tr><td><strong>${row.label}</strong></td>${cells}</tr>`;
     }).join("");
 
