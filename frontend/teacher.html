@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teacher Slot Booking | Dr. AIT</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .modal-backdrop {
+            position: fixed; inset: 0; background: rgba(2, 6, 23, 0.88);
+            display: flex; align-items: center; justify-content: center; z-index: 2000; padding: 1rem;
+        }
+        .modal-backdrop.hidden { display: none; }
+        .auth-card {
+            width: 100%; max-width: 420px; background: rgba(15, 23, 42, 0.96);
+            border: 1px solid rgba(45, 212, 191, 0.3); border-radius: 18px; padding: 1.75rem;
+        }
+        .pill-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.4rem; }
+        .pill-row label { margin: 0; text-transform: none; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; }
+        .status-badge { padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; }
+        .pending { background: rgba(250, 204, 21, 0.2); color: #fde047; }
+        .approved { background: rgba(74, 222, 128, 0.2); color: #4ade80; }
+        .rejected { background: rgba(248, 113, 113, 0.2); color: #f87171; }
+        .booking-table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.88rem; }
+        .booking-table th, .booking-table td { padding: 0.55rem; border-bottom: 1px solid rgba(255,255,255,0.1); text-align: left; }
+    </style>
+</head>
+<body>
+    <nav class="top-nav">
+        <div class="nav-brand">Dr. AIT Smart Campus</div>
+        <div class="nav-links">
+            <a class="nav-btn" href="index.html" style="text-decoration:none; display:inline-flex; align-items:center;">🗺️ Campus & Rooms</a>
+            <button class="nav-btn active" type="button">👩‍🏫 Teacher Booking</button>
+            <a class="nav-btn" href="admin.html" style="text-decoration:none; display:inline-flex; align-items:center;">🔐 Timetable Admin</a>
+        </div>
+    </nav>
+
+    <header>
+        <h1>Teacher Slot Booking</h1>
+        <p>Check live room occupancy and request class or lab slots for admin approval.</p>
+    </header>
+
+    <div id="authModal" class="modal-backdrop">
+        <div class="auth-card">
+            <h2 id="authTitle">Teacher Login</h2>
+            <p style="color:#94a3b8; font-size:0.9rem; margin-bottom:0.75rem;">
+                Create an ID to request access. Admin accepts your login request before you can book slots.
+            </p>
+            <label for="authUsername">Username</label>
+            <input type="text" id="authUsername" placeholder="e.g. prof_sharma" autocomplete="username">
+            <label for="authPassword">Password</label>
+            <input type="password" id="authPassword" placeholder="Minimum 6 characters" autocomplete="current-password">
+            <div id="registerFields" style="display:none;">
+                <label for="authName">Full Name</label>
+                <input type="text" id="authName" placeholder="e.g. Prof. Sharma">
+                <label for="authDept">Department</label>
+                <input type="text" id="authDept" value="CSE" placeholder="e.g. CSE">
+            </div>
+            <button id="authSubmitBtn" type="button">Login</button>
+            <button id="toggleAuthModeBtn" type="button" style="background:transparent; border:1px solid rgba(255,255,255,0.2); margin-top:0.6rem;">
+                Create New Teacher ID
+            </button>
+            <div id="authMessage" style="margin-top:0.85rem; font-size:0.9rem; color:#fde68a;"></div>
+        </div>
+    </div>
+
+    <main id="bookingWorkspace" style="display:none; width:100%; max-width:960px;">
+        <section class="availability-box" style="max-width:960px; margin-bottom:1.5rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+                <div>
+                    <h2 style="border:none; margin:0; padding:0;">Book a Period or Lab Slot</h2>
+                    <p id="teacherSessionLabel" style="margin:0.25rem 0 0; color:#2dd4bf;"></p>
+                </div>
+                <button id="logoutBtn" type="button" style="width:auto; margin:0; padding:0.5rem 1rem; background:#334155;">Logout</button>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.85rem; margin-top:1rem;">
+                <div>
+                    <label for="slotCategory">Type</label>
+                    <select id="slotCategory">
+                        <option value="theory">Classroom (Theory)</option>
+                        <option value="lab">Laboratory (Lab Block)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="roomNumber">Room Number</label>
+                    <input type="text" id="roomNumber" placeholder="e.g. C326">
+                </div>
+                <div>
+                    <label for="sectionInput">Section</label>
+                    <input type="text" id="sectionInput" placeholder="e.g. C">
+                </div>
+                <div id="batchWrap" style="display:none;">
+                    <label for="batchInput">Lab Batch</label>
+                    <input type="text" id="batchInput" placeholder="e.g. C3">
+                </div>
+                <div>
+                    <label for="subjectInput">Subject Name</label>
+                    <input type="text" id="subjectInput" placeholder="e.g. OS / CGIP Lab">
+                </div>
+                <div>
+                    <label for="primaryDay">Primary Day</label>
+                    <select id="primaryDay">
+                        <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+                        <option>Thursday</option><option>Friday</option><option>Saturday</option>
+                    </select>
+                </div>
+                <div id="theoryPeriodWrap">
+                    <label for="periodStart">Period</label>
+                    <select id="periodStart">
+                        <option value="09:00">Period 1 (09:00–09:55)</option>
+                        <option value="09:55">Period 2 (09:55–10:50)</option>
+                        <option value="11:10">Period 3 (11:10–12:05)</option>
+                        <option value="12:05">Period 4 (12:05–13:00)</option>
+                        <option value="13:45">Period 5 (13:45–14:40)</option>
+                        <option value="14:40">Period 6 (14:40–15:35)</option>
+                        <option value="15:35">Period 7 (15:35–16:30)</option>
+                    </select>
+                </div>
+                <div id="labBlockWrap" style="display:none;">
+                    <label for="labBlock">Lab Block</label>
+                    <select id="labBlock">
+                        <option value="1-2">Block 1–2 (09:00–10:50)</option>
+                        <option value="3-4">Block 3–4 (11:10–13:00)</option>
+                        <option value="5-6">Block 5–6 (13:45–15:35)</option>
+                        <option value="6-7">Block 6–7 (14:40–16:30)</option>
+                    </select>
+                </div>
+            </div>
+
+            <label>Optional Extra Days</label>
+            <div class="pill-row" id="extraDaysGroup">
+                <label><input type="checkbox" value="Monday"> Mon</label>
+                <label><input type="checkbox" value="Tuesday"> Tue</label>
+                <label><input type="checkbox" value="Wednesday"> Wed</label>
+                <label><input type="checkbox" value="Thursday"> Thu</label>
+                <label><input type="checkbox" value="Friday"> Fri</label>
+                <label><input type="checkbox" value="Saturday"> Sat</label>
+            </div>
+
+            <label>Optional Weeks</label>
+            <div class="pill-row" id="weeksGroup">
+                <label><input type="checkbox" value="1" checked> Week 1</label>
+                <label><input type="checkbox" value="2"> Week 2</label>
+                <label><input type="checkbox" value="3"> Week 3</label>
+                <label><input type="checkbox" value="4"> Week 4</label>
+            </div>
+
+            <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-top:1.25rem;">
+                <button id="checkSlotBtn" type="button" style="flex:1; min-width:180px; background:#0284c7;">Check Free / Occupied</button>
+                <button id="submitBookingBtn" type="button" style="flex:1; min-width:180px;">Send Booking Request to Admin</button>
+            </div>
+
+            <div id="slotStatusBox" style="margin-top:1rem; padding:0.9rem; border-radius:10px; background:rgba(15,23,42,0.8); border:1px solid rgba(255,255,255,0.12);">
+                Select details and tap <strong>Check Free / Occupied</strong> before sending a request.
+            </div>
+        </section>
+
+        <section class="availability-box" style="max-width:960px;">
+            <h2>My Booking Requests</h2>
+            <div style="overflow-x:auto;">
+                <table class="booking-table">
+                    <thead>
+                        <tr><th>Room</th><th>Subject</th><th>Days</th><th>Weeks</th><th>Status</th></tr>
+                    </thead>
+                    <tbody id="myBookingsBody"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const API_BASE = "https://smart-campus-backend-kul3.onrender.com/api";
+        const TOKEN_KEY = "dr_ait_teacher_token";
+        const LAB_BLOCKS = { "1-2": ["09:00","09:55"], "3-4": ["11:10","12:05"], "5-6": ["13:45","14:40"], "6-7": ["14:40","15:35"] };
+        let isRegisterMode = false;
+        let timetableCache = null;
+        let bookingsCache = [];
+
+        const authModal = document.getElementById("authModal");
+        const workspace = document.getElementById("bookingWorkspace");
+        const authMessage = document.getElementById("authMessage");
+        const slotCategory = document.getElementById("slotCategory");
+
+        document.querySelectorAll('#bookingWorkspace input[type="text"]').forEach(el => {
+            if (el.id !== "subjectInput") {
+                el.addEventListener("input", () => { el.value = el.value.toUpperCase(); });
+            }
+        });
+
+        slotCategory.addEventListener("change", () => {
+            const isLab = slotCategory.value === "lab";
+            document.getElementById("batchWrap").style.display = isLab ? "block" : "none";
+            document.getElementById("labBlockWrap").style.display = isLab ? "block" : "none";
+            document.getElementById("theoryPeriodWrap").style.display = isLab ? "none" : "block";
+        });
+
+        document.getElementById("toggleAuthModeBtn").addEventListener("click", () => {
+            isRegisterMode = !isRegisterMode;
+            document.getElementById("authTitle").textContent = isRegisterMode ? "Create Teacher ID" : "Teacher Login";
+            document.getElementById("registerFields").style.display = isRegisterMode ? "block" : "none";
+            document.getElementById("authSubmitBtn").textContent = isRegisterMode ? "Request Account Approval" : "Login";
+            document.getElementById("toggleAuthModeBtn").textContent = isRegisterMode ? "Back to Login" : "Create New Teacher ID";
+            authMessage.textContent = "";
+        });
+
+        document.getElementById("authSubmitBtn").addEventListener("click", async () => {
+            const username = document.getElementById("authUsername").value.trim().toLowerCase();
+            const password = document.getElementById("authPassword").value;
+            const endpoint = isRegisterMode ? "/teacher/register" : "/teacher/login";
+            const payload = isRegisterMode
+                ? { username, password, fullName: document.getElementById("authName").value.trim(), department: document.getElementById("authDept").value.trim() }
+                : { username, password };
+
+            const res = await fetch(API_BASE + endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                authMessage.textContent = data.message || "Authentication failed.";
+                return;
+            }
+            if (isRegisterMode) {
+                authMessage.textContent = data.message;
+                return;
+            }
+            localStorage.setItem(TOKEN_KEY, data.token);
+            openWorkspace(data.teacher);
+        });
+
+        document.getElementById("logoutBtn").addEventListener("click", () => {
+            localStorage.removeItem(TOKEN_KEY);
+            workspace.style.display = "none";
+            authModal.classList.remove("hidden");
+        });
+
+        async function openWorkspace(teacherInfo) {
+            authModal.classList.add("hidden");
+            workspace.style.display = "block";
+            document.getElementById("teacherSessionLabel").textContent =
+                `Logged in as ${teacherInfo.fullName} (@${teacherInfo.username} • ${teacherInfo.department})`;
+            await Promise.all([loadTimetable(), loadMyBookings()]);
+        }
+
+        async function loadTimetable() {
+            const res = await fetch(API_BASE + "/timetable");
+            const data = await res.json();
+            if (data.status === "success") timetableCache = data.data;
+        }
+
+        async function loadMyBookings() {
+            const token = localStorage.getItem(TOKEN_KEY);
+            const res = await fetch(API_BASE + "/teacher/bookings", { headers: { Authorization: "Bearer " + token } });
+            if (res.status === 401) { document.getElementById("logoutBtn").click(); return; }
+            const data = await res.json();
+            bookingsCache = data.data || [];
+            document.getElementById("myBookingsBody").innerHTML = bookingsCache.map(b => `
+                <tr>
+                    <td>${b.roomNumber} (${b.section || "-"})</td>
+                    <td>${b.subject}</td>
+                    <td>${(b.days || []).join(", ")}</td>
+                    <td>W${(b.weeks || []).join(", W")}</td>
+                    <td><span class="status-badge ${b.status}">${b.status}</span></td>
+                </tr>
+            `).join("") || `<tr><td colspan="5">No requests yet.</td></tr>`;
+        }
+
+        function getSelectedSlotConfig() {
+            const room = document.getElementById("roomNumber").value.trim().toUpperCase();
+            const isLab = slotCategory.value === "lab";
+            const periods = isLab ? LAB_BLOCKS[document.getElementById("labBlock").value] : [document.getElementById("periodStart").value];
+            const primaryDay = document.getElementById("primaryDay").value;
+            const extraDays = Array.from(document.querySelectorAll("#extraDaysGroup input:checked")).map(i => i.value);
+            const weeks = Array.from(document.querySelectorAll("#weeksGroup input:checked")).map(i => Number(i.value));
+            const days = Array.from(new Set([primaryDay, ...extraDays]));
+            return { room, isLab, periods, days, weeks };
+        }
+
+        function checkOccupancy() {
+            const { room, isLab, periods, days } = getSelectedSlotConfig();
+            if (!room || !timetableCache) return { conflicts: ["Enter a room number first."] };
+            const conflicts = [];
+            const sections = timetableCache.sections || {};
+
+            for (const day of days) {
+                for (const pStart of periods) {
+                    for (const secKey of Object.keys(sections)) {
+                        const slot = sections[secKey]?.schedule?.[day]?.[pStart];
+                        if (!slot) continue;
+                        if (slot.type === "theory" && String(slot.room || "").toUpperCase() === room) {
+                            conflicts.push(`${day} ${pStart}: Sec ${secKey} (${slot.subject})`);
+                        }
+                        if (slot.type === "lab" && Object.values(slot.batches || {}).map(v => String(v).toUpperCase()).includes(room)) {
+                            conflicts.push(`${day} ${pStart}: Lab in Sec ${secKey}`);
+                        }
+                    }
+                    const activeReq = bookingsCache.find(b =>
+                        b.status !== "rejected" && b.roomNumber === room && (b.days || []).includes(day)
+                    );
+                    if (activeReq && !isLab) {
+                        conflicts.push(`${day}: Requested by @${activeReq.teacherUsername} (${activeReq.status})`);
+                    }
+                }
+            }
+            return { conflicts };
+        }
+
+        document.getElementById("checkSlotBtn").addEventListener("click", () => {
+            const { conflicts } = checkOccupancy();
+            const box = document.getElementById("slotStatusBox");
+            if (conflicts.length) {
+                box.innerHTML = `<strong style="color:#f87171;">OCCUPIED</strong><br>${conflicts.join(" • ")}`;
+            } else {
+                box.innerHTML = `<strong style="color:#4ade80;">FREE</strong><br>No timetable conflicts found. You can submit your request.`;
+            }
+        });
+
+        document.getElementById("submitBookingBtn").addEventListener("click", async () => {
+            const cfg = getSelectedSlotConfig();
+            const subject = document.getElementById("subjectInput").value.trim();
+            if (!cfg.room || !subject) {
+                document.getElementById("slotStatusBox").innerHTML = `<span style="color:#fde047;">Room number and subject name are required.</span>`;
+                return;
+            }
+            const token = localStorage.getItem(TOKEN_KEY);
+            const res = await fetch(API_BASE + "/teacher/bookings", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+                body: JSON.stringify({
+                    roomType: cfg.isLab ? "Laboratory" : "Classroom",
+                    roomNumber: cfg.room,
+                    section: document.getElementById("sectionInput").value.trim().toUpperCase(),
+                    batch: document.getElementById("batchInput").value.trim().toUpperCase(),
+                    subject,
+                    slotType: cfg.isLab ? "lab" : "theory",
+                    periodStart: document.getElementById("periodStart").value,
+                    labBlock: document.getElementById("labBlock").value,
+                    primaryDay: document.getElementById("primaryDay").value,
+                    extraDays: cfg.days.filter(d => d !== document.getElementById("primaryDay").value),
+                    weeks: cfg.weeks
+                })
+            });
+            const data = await res.json();
+            document.getElementById("slotStatusBox").innerHTML = res.ok
+                ? `<strong style="color:#4ade80;">REQUEST SENT</strong> — Waiting for admin approval.`
+                : `<strong style="color:#f87171;">ERROR</strong> — ${data.message}`;
+            await loadMyBookings();
+        });
+    </script>
+</body>
+</html>

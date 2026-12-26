@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const { MongoClient } = require("mongodb");
+const { MongoClient, ObjectId } = require("mongodb");
 
 const app = express();
 app.use(cors());
@@ -33,6 +33,12 @@ const LAB_BLOCKS = {
     "3-4": ["11:10", "12:05"],
     "5-6": ["13:45", "14:40"],
     "6-7": ["14:40", "15:35"]
+};
+
+const TEACHER_STATUS = {
+    PENDING: "pending",
+    APPROVED: "approved",
+    REJECTED: "rejected"
 };
 
 function normalizePhone(phone = "") {
@@ -72,7 +78,23 @@ function requireAdmin(req, res, next) {
     const token = auth.startsWith("Bearer ") ? auth.slice(7) : null;
     if (!token) return res.status(401).json({ status: "error", message: "Admin login required." });
     try {
-        req.admin = jwt.verify(token, JWT_SECRET);
+        const decoded = jwt.verify(token, JWT_SECRET);
+        if (decoded.role !== "admin") return res.status(403).json({ status: "error", message: "Admin access required." });
+        req.admin = decoded;
+        next();
+    } catch {
+        return res.status(401).json({ status: "error", message: "Session expired. Please log in again." });
+    }
+}
+
+function requireTeacher(req, res, next) {
+    const auth = req.headers.authorization || "";
+    const token = auth.startsWith("Bearer ") ? auth.slice(7) : null;
+    if (!token) return res.status(401).json({ status: "error", message: "Teacher login required." });
+    try {
+        const decoded = jwt.verify(token, JWT_SECRET);
+        if (decoded.role !== "teacher") return res.status(403).json({ status: "error", message: "Teacher access required." });
+        req.teacher = decoded;
         next();
     } catch {
         return res.status(401).json({ status: "error", message: "Session expired. Please log in again." });
@@ -91,7 +113,7 @@ client.connect().then(async () => {
 app.get("/", (req, res) => res.send("Smart Campus Navigation Backend is Running!"));
 app.get("/api/health", (req, res) => res.json({ status: "success", message: "Backend is working properly" }));
 
-// Public timetable read (used by index.html & admin.html)
+// Public timetable read (used by index.html, teacher.html & admin.html)
 app.get("/api/timetable", async (req, res) => {
     try {
         if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
@@ -156,12 +178,7 @@ app.post("/api/rooms", async (req, res) => {
             return res.json({ status: "success", data: existing, alreadyExists: true });
         }
 
-        const doc = {
-            roomNumber,
-            type,
-            name,
-            createdAt: new Date()
-        };
+        const doc = { roomNumber, type, name, createdAt: new Date() };
         await roomsCol.insertOne(doc);
 
         res.status(201).json({ status: "success", data: doc, alreadyExists: false });
@@ -171,7 +188,156 @@ app.post("/api/rooms", async (req, res) => {
     }
 });
 
-// Admin Login
+// =====================================
+// TEACHER AUTH & SLOT BOOKING
+// =====================================
+
+app.post("/api/teacher/register", async (req, res) => {
+    try {
+        if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
+        const username = String(req.body.username || "").trim().toLowerCase();
+        const password = String(req.body.password || "");
+        const fullName = String(req.body.fullName || "").trim();
+        const department = String(req.body.department || "CSE").trim().toUpperCase();
+
+        if (username.length < 3 || password.length < 6) {
+            return res.status(400).json({ status: "error", message: "Username (3+ chars) and password (6+ chars) required." });
+        }
+
+        const teachers = db.collection("teacher_accounts");
+        const existing = await teachers.findOne({ username });
+        if (existing) {
+            return res.status(409).json({
+                status: existing.status,
+                message: existing.status === TEACHER_STATUS.PENDING
+                    ? "Account request is already pending admin approval."
+                    : "Username already exists."
+            });
+        }
+
+        const passwordHash = await bcrypt.hash(password, 10);
+        await teachers.insertOne({
+            username,
+            fullName: fullName || username,
+            department,
+            passwordHash,
+            status: TEACHER_STATUS.PENDING,
+            createdAt: new Date(),
+            approvedAt: null
+        });
+
+        res.status(201).json({
+            status: "pending",
+            message: "Registration submitted. Admin must accept your request before you can log in."
+        });
+    } catch (error) {
+        console.error("Teacher register error:", error);
+        res.status(500).json({ status: "error", message: "Unable to register teacher account." });
+    }
+});
+
+app.post("/api/teacher/login", async (req, res) => {
+    try {
+        if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
+        const username = String(req.body.username || "").trim().toLowerCase();
+        const password = String(req.body.password || "");
+
+        const teacher = await db.collection("teacher_accounts").findOne({ username });
+        if (!teacher || !(await bcrypt.compare(password, teacher.passwordHash))) {
+            return res.status(401).json({ status: "error", message: "Invalid username or password." });
+        }
+        if (teacher.status === TEACHER_STATUS.PENDING) {
+            return res.status(403).json({ status: "pending", message: "Your login request is pending admin approval." });
+        }
+        if (teacher.status === TEACHER_STATUS.REJECTED) {
+            return res.status(403).json({ status: "rejected", message: "Your login request was rejected by admin." });
+        }
+
+        const token = jwt.sign(
+            { role: "teacher", id: teacher._id.toString(), username: teacher.username, department: teacher.department },
+            JWT_SECRET,
+            { expiresIn: "8h" }
+        );
+        res.json({
+            status: "success",
+            token,
+            teacher: { username: teacher.username, fullName: teacher.fullName, department: teacher.department }
+        });
+    } catch (error) {
+        console.error("Teacher login error:", error);
+        res.status(500).json({ status: "error", message: "Teacher login failed." });
+    }
+});
+
+app.post("/api/teacher/bookings", requireTeacher, async (req, res) => {
+    try {
+        if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
+        const {
+            roomType,
+            roomNumber,
+            section,
+            batch,
+            subject,
+            slotType,
+            periodStart,
+            labBlock,
+            primaryDay,
+            extraDays = [],
+            weeks = [1]
+        } = req.body;
+
+        const days = Array.from(new Set([primaryDay, ...(Array.isArray(extraDays) ? extraDays : [])].filter(Boolean)));
+        const weekNums = (Array.isArray(weeks) && weeks.length ? weeks : [1])
+            .map(Number)
+            .filter(n => n >= 1 && n <= 6);
+
+        if (!roomNumber || !subject || !days.length) {
+            return res.status(400).json({ status: "error", message: "Room, subject, and at least one day are required." });
+        }
+
+        const doc = {
+            teacherUsername: req.teacher.username,
+            department: req.teacher.department,
+            roomType: roomType === "Laboratory" ? "Laboratory" : "Classroom",
+            roomNumber: String(roomNumber).trim().toUpperCase(),
+            section: String(section || "").trim().toUpperCase(),
+            batch: String(batch || "").trim().toUpperCase(),
+            subject: String(subject).trim(),
+            slotType: slotType === "lab" ? "lab" : "theory",
+            periodStart: periodStart || "",
+            labBlock: labBlock || "",
+            days,
+            weeks: weekNums,
+            status: "pending",
+            createdAt: new Date(),
+            reviewedAt: null,
+            reviewedBy: null
+        };
+
+        const insertRes = await db.collection("slot_bookings").insertOne(doc);
+        res.status(201).json({ status: "success", data: { _id: insertRes.insertedId, ...doc } });
+    } catch (error) {
+        console.error("Booking error:", error);
+        res.status(500).json({ status: "error", message: "Could not submit booking request." });
+    }
+});
+
+app.get("/api/teacher/bookings", requireTeacher, async (req, res) => {
+    try {
+        const rows = await db.collection("slot_bookings")
+            .find({ teacherUsername: req.teacher.username })
+            .sort({ createdAt: -1 })
+            .toArray();
+        res.json({ status: "success", data: rows });
+    } catch (error) {
+        res.status(500).json({ status: "error", message: "Unable to load bookings." });
+    }
+});
+
+// =====================================
+// ADMIN AUTH, OTP & MANAGEMENT
+// =====================================
+
 app.post("/api/admin/login", async (req, res) => {
     try {
         if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
@@ -187,7 +353,6 @@ app.post("/api/admin/login", async (req, res) => {
     }
 });
 
-// Single-Number OTP Request (Telegram Bot API - Free)
 app.post("/api/admin/request-reset", async (req, res) => {
     try {
         if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
@@ -239,17 +404,13 @@ app.post("/api/admin/request-reset", async (req, res) => {
             });
         }
 
-        res.json({
-            status: "success",
-            message: "OTP sent to your Telegram (valid for 5 minutes)."
-        });
+        res.json({ status: "success", message: "OTP sent to your Telegram (valid for 5 minutes)." });
     } catch (error) {
         console.error("OTP request error:", error);
         res.status(500).json({ status: "error", message: "Server error while sending OTP." });
     }
 });
 
-// Verify OTP & Reset Admin Password
 app.post("/api/admin/reset-password", async (req, res) => {
     try {
         if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
@@ -284,6 +445,96 @@ app.post("/api/admin/reset-password", async (req, res) => {
     } catch (error) {
         console.error("Reset password error:", error);
         res.status(500).json({ status: "error", message: "Server error while resetting password." });
+    }
+});
+
+app.get("/api/admin/teachers", requireAdmin, async (req, res) => {
+    try {
+        const rows = await db.collection("teacher_accounts")
+            .find({}, { projection: { passwordHash: 0 } })
+            .sort({ createdAt: -1 })
+            .toArray();
+        res.json({ status: "success", data: rows });
+    } catch (error) {
+        res.status(500).json({ status: "error", message: "Unable to load teacher accounts." });
+    }
+});
+
+app.patch("/api/admin/teachers/:username", requireAdmin, async (req, res) => {
+    try {
+        const username = String(req.params.username || "").toLowerCase();
+        const action = req.body.action;
+        const col = db.collection("teacher_accounts");
+
+        if (action === "delete") {
+            await col.deleteOne({ username });
+            return res.json({ status: "success", message: "Teacher request deleted." });
+        }
+        const status = action === "approve" ? TEACHER_STATUS.APPROVED : TEACHER_STATUS.REJECTED;
+        await col.updateOne(
+            { username },
+            { $set: { status, approvedAt: action === "approve" ? new Date() : null } }
+        );
+        res.json({ status: "success", message: `Teacher marked as ${status}.` });
+    } catch (error) {
+        res.status(500).json({ status: "error", message: "Unable to update teacher status." });
+    }
+});
+
+app.get("/api/admin/bookings", requireAdmin, async (req, res) => {
+    try {
+        const rows = await db.collection("slot_bookings").find({}).sort({ createdAt: -1 }).toArray();
+        res.json({ status: "success", data: rows });
+    } catch (error) {
+        res.status(500).json({ status: "error", message: "Unable to load bookings." });
+    }
+});
+
+app.patch("/api/admin/bookings/:id", requireAdmin, async (req, res) => {
+    try {
+        const decision = req.body.decision;
+        if (!["approved", "rejected"].includes(decision)) {
+            return res.status(400).json({ status: "error", message: "Decision must be approved or rejected." });
+        }
+
+        const bookings = db.collection("slot_bookings");
+        const booking = await bookings.findOne({ _id: new ObjectId(req.params.id) });
+        if (!booking) return res.status(404).json({ status: "error", message: "Booking not found." });
+
+        await bookings.updateOne(
+            { _id: booking._id },
+            { $set: { status: decision, reviewedAt: new Date(), reviewedBy: "admin" } }
+        );
+
+        if (decision === "approved" && req.body.applyToTimetable !== false && booking.section) {
+            const ttCol = db.collection("timetable_config");
+            const tt = await ttCol.findOne({ _id: "active_timetable" });
+            const sec = tt?.sections?.[booking.section];
+            if (sec) {
+                sec.schedule = sec.schedule || {};
+                const periods = booking.slotType === "lab" && LAB_BLOCKS[booking.labBlock]
+                    ? LAB_BLOCKS[booking.labBlock]
+                    : [booking.periodStart].filter(Boolean);
+
+                for (const day of booking.days || []) {
+                    sec.schedule[day] = sec.schedule[day] || {};
+                    for (const pStart of periods) {
+                        if (booking.slotType === "lab") {
+                            const existing = sec.schedule[day][pStart]?.batches || {};
+                            const batches = booking.batch ? { ...existing, [booking.batch]: booking.roomNumber } : existing;
+                            sec.schedule[day][pStart] = { type: "lab", batches };
+                        } else {
+                            sec.schedule[day][pStart] = { type: "theory", subject: booking.subject, room: booking.roomNumber };
+                        }
+                    }
+                }
+                await ttCol.updateOne({ _id: "active_timetable" }, { $set: { sections: tt.sections } });
+            }
+        }
+
+        res.json({ status: "success", message: `Booking ${decision}.` });
+    } catch (error) {
+        res.status(500).json({ status: "error", message: "Unable to review booking." });
     }
 });
 
