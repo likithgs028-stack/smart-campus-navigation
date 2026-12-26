@@ -16,9 +16,13 @@ const roomType = document.getElementById("roomType");
 const roomSelect = document.getElementById("roomSelect");
 const customRoom = document.getElementById("customRoom");
 const sectionSelect = document.getElementById("sectionSelect");
+const sectionLabel = document.getElementById("sectionLabel");
 const batchSelect = document.getElementById("batchSelect");
+const batchLabel = document.getElementById("batchLabel");
 
 const availabilityDay = document.getElementById("availabilityDay");
+const targetMonthsInput = document.getElementById("targetMonthsInput");
+const weeksCountInput = document.getElementById("weeksCountInput");
 const availabilityTime = document.getElementById("availabilityTime");
 
 const checkAvailabilityButton =
@@ -732,13 +736,19 @@ function syncSectionAndBatchInputs(selectedType) {
         sectionSelect.disabled = false;
         batchSelect.value = "";
         batchSelect.disabled = true;
+        if (sectionLabel) sectionLabel.textContent = "Enter Section:";
+        if (batchLabel) batchLabel.textContent = "Enter Lab Batch (Disabled for Classrooms):";
     } else if (selectedType === "Laboratory") {
         batchSelect.disabled = false;
         sectionSelect.value = "";
         sectionSelect.disabled = true;
+        if (sectionLabel) sectionLabel.textContent = "Enter Section (Disabled for Labs):";
+        if (batchLabel) batchLabel.textContent = "Enter Lab Batch (For Labs Only):";
     } else {
         sectionSelect.disabled = false;
         batchSelect.disabled = false;
+        if (sectionLabel) sectionLabel.textContent = "Enter Section:";
+        if (batchLabel) batchLabel.textContent = "Enter Lab Batch (For Labs Only):";
     }
 }
 
@@ -760,7 +770,7 @@ roomType.addEventListener("change", function() {
 syncSectionAndBatchInputs(roomType.value);
 
 // =====================================
-// 13. CHECK ROOM AVAILABILITY
+// 13. CHECK ROOM AVAILABILITY (MULTI-WEEK & MULTI-MONTH)
 // =====================================
 
 const PERIOD_WINDOWS = [
@@ -773,6 +783,16 @@ const PERIOD_WINDOWS = [
     { id: 7, start: "15:35", end: "16:30" }
 ];
 
+const DAY_INDEX_MAP = {
+    Sunday: 0,
+    Monday: 1,
+    Tuesday: 2,
+    Wednesday: 3,
+    Thursday: 4,
+    Friday: 5,
+    Saturday: 6
+};
+
 function resolvePeriodStart(timeStr, dayStr) {
     if (timetableData?.sections) {
         for (const secKey in timetableData.sections) {
@@ -782,6 +802,132 @@ function resolvePeriodStart(timeStr, dayStr) {
     }
     const match = PERIOD_WINDOWS.find(p => timeStr >= p.start && timeStr < p.end);
     return match ? match.start : timeStr;
+}
+
+function parseTargetMonths(rawValue) {
+    const now = new Date();
+    const fallback = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const parts = String(rawValue || "")
+        .split(",")
+        .map(s => s.trim())
+        .filter(Boolean);
+
+    const valid = parts
+        .map(token => {
+            const match = token.match(/^(\d{4})-(\d{1,2})$/);
+            if (!match) return null;
+            const year = Number(match[1]);
+            const month = Number(match[2]);
+            if (month < 1 || month > 12) return null;
+            return {
+                year,
+                monthIndex: month - 1,
+                label: `${year}-${String(month).padStart(2, "0")}`
+            };
+        })
+        .filter(Boolean);
+
+    if (valid.length > 0) return valid;
+
+    const [fy, fm] = fallback.split("-").map(Number);
+    return [{ year: fy, monthIndex: fm - 1, label: fallback }];
+}
+
+function parseWeeksMode(rawValue) {
+    const cleaned = String(rawValue || "").trim().toLowerCase();
+    if (!cleaned || cleaned === "1" || cleaned === "1 week") {
+        return { mode: "count", count: 1, summary: "1 week" };
+    }
+    if (cleaned === "month" || cleaned === "full month" || cleaned === "all") {
+        return { mode: "month", count: Infinity, summary: "Full selected month(s)" };
+    }
+    const num = Number(cleaned);
+    if (Number.isFinite(num) && num >= 1) {
+        const clamped = Math.min(Math.floor(num), 24);
+        return { mode: "count", count: clamped, summary: `${clamped} week(s)` };
+    }
+    return { mode: "count", count: 1, summary: "1 week" };
+}
+
+function getOccurrencesForMonths(dayName, monthsList, weeksSpec) {
+    const targetDow = DAY_INDEX_MAP[dayName];
+    if (targetDow === undefined) return [];
+
+    const rows = [];
+    for (const m of monthsList) {
+        const cursor = new Date(m.year, m.monthIndex, 1);
+        while (cursor.getDay() !== targetDow) {
+            cursor.setDate(cursor.getDate() + 1);
+        }
+
+        let weekInMonth = 1;
+        while (cursor.getMonth() === m.monthIndex) {
+            const yyyy = cursor.getFullYear();
+            const mm = String(cursor.getMonth() + 1).padStart(2, "0");
+            const dd = String(cursor.getDate()).padStart(2, "0");
+
+            rows.push({
+                monthLabel: m.label,
+                weekInMonth,
+                dateKey: `${yyyy}-${mm}-${dd}`,
+                displayDate: cursor.toLocaleDateString("en-IN", {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric"
+                })
+            });
+
+            if (weeksSpec.mode === "count" && rows.length >= weeksSpec.count) {
+                return rows;
+            }
+
+            weekInMonth += 1;
+            cursor.setDate(cursor.getDate() + 7);
+        }
+    }
+    return rows;
+}
+
+function evaluateRoomSlotForOccurrence(selectedRoom, selectedDay, selectedTime, occurrence) {
+    const sections = timetableData?.sections || {};
+    const periodKey = resolvePeriodStart(selectedTime, selectedDay);
+
+    for (const secKey in sections) {
+        const sectionData = sections[secKey];
+        const overrideSlot =
+            sectionData?.weekOverrides?.[occurrence.dateKey]?.[periodKey] ||
+            sectionData?.weekOverridesByNumber?.[String(occurrence.weekInMonth)]?.[selectedDay]?.[periodKey];
+        const baseSlot = sectionData?.schedule?.[selectedDay]?.[periodKey];
+        const slot = overrideSlot || baseSlot;
+        const changed = Boolean(overrideSlot);
+
+        if (!slot) continue;
+
+        if (slot.type === "theory" && slot.room === selectedRoom) {
+            return {
+                occupied: true,
+                changed,
+                message: `Occupied by Section ${secKey} (Theory: ${slot.subject})${changed ? " • Updated" : ""}`
+            };
+        }
+        if (slot.type === "lab" && slot.batches) {
+            for (const batchKey in slot.batches) {
+                if (slot.batches[batchKey] === selectedRoom) {
+                    return {
+                        occupied: true,
+                        changed,
+                        message: `Occupied by Lab Batch ${batchKey}${changed ? " • Updated" : ""}`
+                    };
+                }
+            }
+        }
+    }
+
+    return {
+        occupied: false,
+        changed: false,
+        message: "No classes are scheduled to start at this exact time."
+    };
 }
 
 checkAvailabilityButton.addEventListener("click", function() {
@@ -816,48 +962,72 @@ checkAvailabilityButton.addEventListener("click", function() {
         room => room.roomNumber.toLowerCase() === selectedRoom.toLowerCase()
     );
 
-    let isOccupied = false;
-    let occupiedMessage = "";
-    const sections = timetableData.sections;
+    const monthsList = parseTargetMonths(targetMonthsInput?.value);
+    const weeksSpec = parseWeeksMode(weeksCountInput?.value);
+    const occurrences = getOccurrencesForMonths(selectedDay, monthsList, weeksSpec);
 
-    for (const secKey in sections) {
-        const sectionData = sections[secKey];
-        if (sectionData.schedule && sectionData.schedule[selectedDay]) {
-            const daySchedule = sectionData.schedule[selectedDay];
-            const timeSlot = daySchedule[resolvePeriodStart(selectedTime, selectedDay)];
+    const evaluations = occurrences.map(occ => ({
+        occ,
+        evalResult: evaluateRoomSlotForOccurrence(selectedRoom, selectedDay, selectedTime, occ)
+    }));
 
-            if (timeSlot) {
-                if (timeSlot.type === "theory" && timeSlot.room === selectedRoom) {
-                    isOccupied = true;
-                    occupiedMessage = `Occupied by Section ${secKey} (Theory: ${timeSlot.subject})`;
-                    break;
-                } else if (timeSlot.type === "lab" && timeSlot.batches) {
-                    for (const batchKey in timeSlot.batches) {
-                        if (timeSlot.batches[batchKey] === selectedRoom) {
-                            isOccupied = true;
-                            occupiedMessage = `Occupied by Lab Batch ${batchKey}`;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        if (isOccupied) break;
-    }
+    const firstEval = evaluations[0]?.evalResult || {
+        occupied: false,
+        changed: false,
+        message: "No classes are scheduled to start at this exact time."
+    };
 
-    const statusHtml = isOccupied
-        ? `<strong style="color: #dc2626; font-size: 1.3em;">OCCUPIED</strong><br><span style="color: #475569;">${occupiedMessage}</span>`
-        : `<strong style="color: #16a34a; font-size: 1.3em;">FREE</strong><br><span style="color: #475569;">No classes are scheduled to start at this exact time.</span>`;
+    const statusHtml = firstEval.occupied
+        ? `<strong style="color: #dc2626; font-size: 1.3em;">OCCUPIED</strong><br><span style="color: #475569;">${escapeHTML(firstEval.message)}</span>`
+        : `<strong style="color: #16a34a; font-size: 1.3em;">FREE</strong><br><span style="color: #475569;">${escapeHTML(firstEval.message)}</span>`;
+
+    const tableRowsHtml = evaluations.map(({ occ, evalResult }) => {
+        const badge = evalResult.changed
+            ? `<span style="color:#b45309; font-weight:600;">Changed</span>`
+            : `<span style="color:#64748b;">Standard</span>`;
+        const statusText = evalResult.occupied
+            ? `<span style="color:#dc2626; font-weight:600;">OCCUPIED</span>`
+            : `<span style="color:#16a34a; font-weight:600;">FREE</span>`;
+
+        return `
+            <tr>
+                <td style="padding:8px; border-bottom:1px solid #e2e8f0;">${escapeHTML(occ.displayDate)}</td>
+                <td style="padding:8px; border-bottom:1px solid #e2e8f0;">Week ${occ.weekInMonth} (${escapeHTML(occ.monthLabel)})</td>
+                <td style="padding:8px; border-bottom:1px solid #e2e8f0;">${statusText}</td>
+                <td style="padding:8px; border-bottom:1px solid #e2e8f0;">${badge}</td>
+                <td style="padding:8px; border-bottom:1px solid #e2e8f0;">${escapeHTML(evalResult.message)}</td>
+            </tr>
+        `;
+    }).join("");
+
+    const changedCount = evaluations.filter(e => e.evalResult.changed).length;
 
     availabilityResult.innerHTML = `
         <div style="padding: 16px; background: white; border-radius: 8px; border: 1px solid #cbd5e1; margin-bottom: 16px;">
-            <h3 style="margin-top: 0;">Status</h3>
+            <h3 style="margin-top: 0;">Status (First Matched ${escapeHTML(selectedDay)})</h3>
             ${statusHtml}
         </div>
         <h3>Selection Details</h3>
         <p><strong>Room:</strong> ${escapeHTML(selectedRoom)} (${escapeHTML(roomDetails?.name || "Custom Room")})</p>
         <p><strong>Your Profile:</strong> Section ${escapeHTML(selectedSection || "None")} | Batch ${escapeHTML(selectedBatch || "None")}</p>
-        <p><strong>Checked for:</strong> ${escapeHTML(selectedDay)} at ${escapeHTML(selectedTime)}</p>
+        <p><strong>Checked for:</strong> ${escapeHTML(selectedDay)} at ${escapeHTML(selectedTime)} • <strong>Range:</strong> ${escapeHTML(weeksSpec.summary)} across ${monthsList.map(m => escapeHTML(m.label)).join(", ")}</p>
+        <p><strong>Schedule Changes Found:</strong> ${changedCount} date-specific override(s)</p>
+        <div style="overflow-x:auto; margin-top:12px;">
+            <table style="width:100%; border-collapse:collapse; background:white; border:1px solid #cbd5e1; font-size:0.92rem;">
+                <thead>
+                    <tr style="background:#f1f5f9; text-align:left;">
+                        <th style="padding:8px; border-bottom:1px solid #cbd5e1;">Date</th>
+                        <th style="padding:8px; border-bottom:1px solid #cbd5e1;">Week / Month</th>
+                        <th style="padding:8px; border-bottom:1px solid #cbd5e1;">Status</th>
+                        <th style="padding:8px; border-bottom:1px solid #cbd5e1;">Change</th>
+                        <th style="padding:8px; border-bottom:1px solid #cbd5e1;">Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${tableRowsHtml}
+                </tbody>
+            </table>
+        </div>
     `;
 });
 
