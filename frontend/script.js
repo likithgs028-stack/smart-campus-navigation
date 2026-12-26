@@ -21,7 +21,7 @@ const batchSelect = document.getElementById("batchSelect");
 const batchLabel = document.getElementById("batchLabel");
 
 const availabilityDay = document.getElementById("availabilityDay");
-const availabilityTime = document.getElementById("availabilityTime");
+const availabilityPeriod = document.getElementById("availabilityPeriod");
 
 const checkAvailabilityButton =
     document.getElementById("checkAvailabilityButton");
@@ -662,63 +662,20 @@ roomType.addEventListener("change", function() {
 syncSectionAndBatchInputs(roomType.value);
 
 // =====================================
-// 13. CHECK ROOM AVAILABILITY (FULL PERIOD RANGE + BOUNDARIES + BREAK/LUNCH)
+// 13. CHECK ROOM AVAILABILITY (BY PERIOD)
 // =====================================
 
-const SCHEDULE_SLOTS = [
-    { kind: "period", id: 1, label: "Period 1", start: "09:00", end: "09:55" },
-    { kind: "period", id: 2, label: "Period 2", start: "09:55", end: "10:50" },
-    { kind: "break",  id: "morning", label: "Morning Break", start: "10:50", end: "11:10" },
-    { kind: "period", id: 3, label: "Period 3", start: "11:10", end: "12:05" },
-    { kind: "period", id: 4, label: "Period 4", start: "12:05", end: "13:00" },
-    { kind: "break",  id: "lunch", label: "Lunch Break", start: "13:00", end: "13:45" },
-    { kind: "period", id: 5, label: "Period 5", start: "13:45", end: "14:40" },
-    { kind: "period", id: 6, label: "Period 6", start: "14:40", end: "15:35" },
-    { kind: "period", id: 7, label: "Period 7", start: "15:35", end: "16:30" }
-];
-
-function timeToMinutes(timeStr) {
-    const match = String(timeStr || "").trim().match(/^(\d{1,2}):(\d{2})$/);
-    if (!match) return null;
-    const h = Number(match[1]);
-    const m = Number(match[2]);
-    if (h < 0 || h > 23 || m < 0 || m > 59) return null;
-    return h * 60 + m;
-}
-
-function getMatchingPeriods(timeStr) {
-    const mins = timeToMinutes(timeStr);
-    if (mins === null) return [];
-
-    // Include inclusive start AND inclusive end for periods so boundary times like 09:55 match Period 1 too
-    const periods = SCHEDULE_SLOTS.filter(slot => {
-        if (slot.kind !== "period") return false;
-        const startMins = timeToMinutes(slot.start);
-        const endMins = timeToMinutes(slot.end);
-        return mins >= startMins && mins <= endMins;
-    });
-
-    // If mins is strictly inside a break window (e.g., 11:00 or 13:20), return empty so break handler runs
-    const inBreak = SCHEDULE_SLOTS.some(slot => {
-        if (slot.kind !== "break") return false;
-        const startMins = timeToMinutes(slot.start);
-        const endMins = timeToMinutes(slot.end);
-        return mins > startMins && mins < endMins;
-    });
-
-    return inBreak ? [] : periods;
-}
-
-function getBreakAtTime(timeStr) {
-    const mins = timeToMinutes(timeStr);
-    if (mins === null) return null;
-    return SCHEDULE_SLOTS.find(slot => {
-        if (slot.kind !== "break") return false;
-        const startMins = timeToMinutes(slot.start);
-        const endMins = timeToMinutes(slot.end);
-        return mins >= startMins && mins <= endMins;
-    }) || null;
-}
+const PERIOD_SLOT_MAP = {
+    "09:00": { kind: "period", label: "Period 1", start: "09:00", end: "09:55" },
+    "09:55": { kind: "period", label: "Period 2", start: "09:55", end: "10:50" },
+    "break:morning": { kind: "break", label: "Morning Break", start: "10:50", end: "11:10" },
+    "11:10": { kind: "period", label: "Period 3", start: "11:10", end: "12:05" },
+    "12:05": { kind: "period", label: "Period 4", start: "12:05", end: "13:00" },
+    "break:lunch": { kind: "break", label: "Lunch Break", start: "13:00", end: "13:45" },
+    "13:45": { kind: "period", label: "Period 5", start: "13:45", end: "14:40" },
+    "14:40": { kind: "period", label: "Period 6", start: "14:40", end: "15:35" },
+    "15:35": { kind: "period", label: "Period 7", start: "15:35", end: "16:30" }
+};
 
 function checkRoomInPeriod(selectedRoom, selectedDay, periodStart) {
     const sections = timetableData?.sections || {};
@@ -747,17 +704,6 @@ function checkRoomInPeriod(selectedRoom, selectedDay, periodStart) {
     return { occupied: false, message: "" };
 }
 
-function resolvePeriodStart(timeStr, dayStr) {
-    const matches = getMatchingPeriods(timeStr);
-    if (matches.length === 0) return timeStr;
-    for (const p of matches) {
-        if (checkRoomInPeriod(customRoom.value.trim() || roomSelect.value, dayStr, p.start).occupied) {
-            return p.start;
-        }
-    }
-    return matches[0].start;
-}
-
 checkAvailabilityButton.addEventListener("click", function() {
     const selectedType = roomType.value;
     const manualRoom = customRoom.value.trim();
@@ -765,10 +711,10 @@ checkAvailabilityButton.addEventListener("click", function() {
     const selectedSection = selectedType === "Laboratory" ? "" : sectionSelect.value.trim().toUpperCase();
     const selectedBatch = selectedType === "Classroom" ? "" : batchSelect.value.trim().toUpperCase();
     const selectedDay = availabilityDay.value;
-    const selectedTime = availabilityTime.value;
+    const selectedPeriodValue = availabilityPeriod?.value || "";
 
-    if (selectedType === "" || selectedRoom === "" || selectedDay === "" || selectedTime === "") {
-        availabilityResult.innerHTML = "<p>Please select Room Type, Room, Day, and Time.</p>";
+    if (selectedType === "" || selectedRoom === "" || selectedDay === "" || selectedPeriodValue === "") {
+        availabilityResult.innerHTML = "<p>Please select Room Type, Room, Day, and Period.</p>";
         return;
     }
 
@@ -788,46 +734,33 @@ checkAvailabilityButton.addEventListener("click", function() {
         room => room.roomNumber.toLowerCase() === selectedRoom.toLowerCase()
     );
 
-    const matchingPeriods = getMatchingPeriods(selectedTime);
-    const breakSlot = getBreakAtTime(selectedTime);
-
+    const slotInfo = PERIOD_SLOT_MAP[selectedPeriodValue];
     let statusHtml = "";
-    let slotSummaryText = "Outside schedule";
 
-    if (matchingPeriods.length > 0) {
-        const occupiedHits = [];
-        matchingPeriods.forEach(p => {
-            const hit = checkRoomInPeriod(selectedRoom, selectedDay, p.start);
-            if (hit.occupied) {
-                occupiedHits.push(`${p.label} (${p.start}–${p.end}): ${hit.message}`);
-            }
-        });
+    if (!slotInfo) {
+        availabilityResult.innerHTML = "<p>Invalid period selected.</p>";
+        return;
+    }
 
-        slotSummaryText = matchingPeriods
-            .map(p => `${p.label} (${p.start}–${p.end})`)
-            .join(" / ");
-
-        if (occupiedHits.length > 0) {
-            statusHtml = `<strong style="color: #dc2626; font-size: 1.3em;">OCCUPIED</strong><br><span style="color: #475569;">${escapeHTML(occupiedHits.join(" • "))}</span>`;
-        } else {
-            statusHtml = `<strong style="color: #16a34a; font-size: 1.3em;">FREE</strong><br><span style="color: #475569;">No classes scheduled in ${escapeHTML(slotSummaryText)}.</span>`;
-        }
-    } else if (breakSlot) {
-        slotSummaryText = `${breakSlot.label} (${breakSlot.start}–${breakSlot.end})`;
-        statusHtml = `<strong style="color: #b45309; font-size: 1.25em;">${escapeHTML(breakSlot.label.toUpperCase())}</strong><br><span style="color: #475569;">${escapeHTML(breakSlot.start)} – ${escapeHTML(breakSlot.end)} (Break time).</span>`;
+    if (slotInfo.kind === "break") {
+        statusHtml = `<strong style="color: #fde68a; font-size: 1.25em;">${escapeHTML(slotInfo.label.toUpperCase())}</strong><br><span>${escapeHTML(slotInfo.start)} – ${escapeHTML(slotInfo.end)} (Break time).</span>`;
     } else {
-        statusHtml = `<strong style="color: #475569; font-size: 1.25em;">OUTSIDE CLASS HOURS</strong><br><span style="color: #475569;">College periods run from 09:00 to 16:30.</span>`;
+        const hit = checkRoomInPeriod(selectedRoom, selectedDay, selectedPeriodValue);
+        const slotWindowText = `${slotInfo.label} (${slotInfo.start} – ${slotInfo.end})`;
+        statusHtml = hit.occupied
+            ? `<strong style="color: #f87171; font-size: 1.3em;">OCCUPIED</strong><br><span>${escapeHTML(hit.message)} • ${escapeHTML(slotWindowText)}</span>`
+            : `<strong style="color: #4ade80; font-size: 1.3em;">FREE</strong><br><span>No classes scheduled in ${escapeHTML(slotWindowText)}.</span>`;
     }
 
     availabilityResult.innerHTML = `
-        <div style="padding: 16px; background: white; border-radius: 8px; border: 1px solid #cbd5e1; margin-bottom: 16px;">
+        <div style="padding: 16px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.14); margin-bottom: 16px;">
             <h3 style="margin-top: 0;">Status</h3>
             ${statusHtml}
         </div>
         <h3>Selection Details</h3>
         <p><strong>Room:</strong> ${escapeHTML(selectedRoom)} (${escapeHTML(roomDetails?.name || "Custom Room")})</p>
         <p><strong>Your Profile:</strong> Section ${escapeHTML(selectedSection || "None")} | Batch ${escapeHTML(selectedBatch || "None")}</p>
-        <p><strong>Checked for:</strong> ${escapeHTML(selectedDay)} at ${escapeHTML(selectedTime)} (${escapeHTML(slotSummaryText)})</p>
+        <p><strong>Checked for:</strong> ${escapeHTML(selectedDay)} • ${escapeHTML(slotInfo.label)} (${escapeHTML(slotInfo.start)} – ${escapeHTML(slotInfo.end)})</p>
     `;
 });
 

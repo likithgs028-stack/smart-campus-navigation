@@ -69,8 +69,8 @@
 
         <!-- TAB 2: Class and Lab Availability View -->
         <div id="availability-section-view" class="tab-content">
-            <div style="display:flex; flex-wrap:wrap; gap:1.5rem; align-items:flex-start;">
-                <section class="availability-box" style="flex:1 1 380px; min-width:290px;">
+            <div>
+                <section class="availability-box">
                     <h2>Class/Lab Availability</h2>
                     <p>Select a classroom or laboratory to check its real-time schedule.</p>
 
@@ -101,8 +101,19 @@
                         <option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option>
                     </select>
 
-                    <label for="availabilityTime">Select Time:</label>
-                    <input type="time" id="availabilityTime">
+                    <label for="availabilityPeriod">Select Period:</label>
+                    <select id="availabilityPeriod">
+                        <option value="">Select period</option>
+                        <option value="09:00">Period 1 (09:00 – 09:55)</option>
+                        <option value="09:55">Period 2 (09:55 – 10:50)</option>
+                        <option value="break:morning">Morning Break (10:50 – 11:10)</option>
+                        <option value="11:10">Period 3 (11:10 – 12:05)</option>
+                        <option value="12:05">Period 4 (12:05 – 13:00)</option>
+                        <option value="break:lunch">Lunch Break (13:00 – 13:45)</option>
+                        <option value="13:45">Period 5 (13:45 – 14:40)</option>
+                        <option value="14:40">Period 6 (14:40 – 15:35)</option>
+                        <option value="15:35">Period 7 (15:35 – 16:30)</option>
+                    </select>
 
                     <button id="checkAvailabilityButton">Check Availability</button>
 
@@ -111,28 +122,26 @@
                     </div>
                 </section>
 
-                <aside id="periodTimingsCard" style="flex:0 1 300px; min-width:270px; background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; padding:1.25rem; color:#0f172a;">
-                    <h3 style="margin-top:0; margin-bottom:0.35rem;">🕒 Period, Break & Lunch Timings</h3>
-                    <p style="margin:0 0 0.85rem 0; color:#475569; font-size:0.88rem;">
-                        Any time inside a period automatically checks that period.
-                    </p>
-                    <table style="width:100%; border-collapse:collapse; font-size:0.88rem;">
+                <aside id="periodTimingsCard">
+                    <h3>🕒 Period, Break & Lunch Timings</h3>
+                    <p>Pick the matching period from the dropdown to check occupancy.</p>
+                    <table>
                         <thead>
-                            <tr style="background:#f1f5f9; text-align:left;">
-                                <th style="padding:7px 8px; border-bottom:1px solid #cbd5e1;">Period / Break</th>
-                                <th style="padding:7px 8px; border-bottom:1px solid #cbd5e1;">Time</th>
+                            <tr>
+                                <th>Period / Break</th>
+                                <th>Time</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Period 1</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">09:00 – 09:55</td></tr>
-                            <tr><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Period 2</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">09:55 – 10:50</td></tr>
-                            <tr style="background:#fef9c3;"><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Morning Break</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">10:50 – 11:10</td></tr>
-                            <tr><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Period 3</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">11:10 – 12:05</td></tr>
-                            <tr><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Period 4</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">12:05 – 13:00</td></tr>
-                            <tr style="background:#e0f2fe;"><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Lunch Break</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">13:00 – 13:45</td></tr>
-                            <tr><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Period 5</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">13:45 – 14:40</td></tr>
-                            <tr><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;"><strong>Period 6</strong></td><td style="padding:6px 8px; border-bottom:1px solid #e2e8f0;">14:40 – 15:35</td></tr>
-                            <tr><td style="padding:6px 8px;"><strong>Period 7</strong></td><td style="padding:6px 8px;">15:35 – 16:30</td></tr>
+                            <tr><td><strong>Period 1</strong></td><td>09:00 – 09:55</td></tr>
+                            <tr><td><strong>Period 2</strong></td><td>09:55 – 10:50</td></tr>
+                            <tr><td><strong>Morning Break</strong></td><td>10:50 – 11:10</td></tr>
+                            <tr><td><strong>Period 3</strong></td><td>11:10 – 12:05</td></tr>
+                            <tr><td><strong>Period 4</strong></td><td>12:05 – 13:00</td></tr>
+                            <tr><td><strong>Lunch Break</strong></td><td>13:00 – 13:45</td></tr>
+                            <tr><td><strong>Period 5</strong></td><td>13:45 – 14:40</td></tr>
+                            <tr><td><strong>Period 6</strong></td><td>14:40 – 15:35</td></tr>
+                            <tr><td><strong>Period 7</strong></td><td>15:35 – 16:30</td></tr>
                         </tbody>
                     </table>
                 </aside>
