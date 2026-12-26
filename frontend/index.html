@@ -11,6 +11,20 @@
 
     <!-- External Stylesheet -->
     <link rel="stylesheet" href="style.css">
+    <style>
+        .timetable-grid-wrap { width: 100%; overflow-x: auto; margin-top: 1rem; }
+        .student-timetable { width: 100%; border-collapse: collapse; font-size: 0.85rem; min-width: 720px; }
+        .student-timetable th, .student-timetable td {
+            border: 1px solid rgba(255,255,255,0.14);
+            padding: 0.55rem 0.6rem;
+            text-align: left;
+            vertical-align: top;
+        }
+        .student-timetable th { background: rgba(30,41,59,0.95); color: #2dd4bf; }
+        .student-timetable td { background: rgba(15,23,42,0.72); color: #f8fafc; }
+        .break-row td { background: rgba(250,204,21,0.16) !important; color: #fde047 !important; font-weight: 600; text-align: center; }
+        .lunch-row td { background: rgba(56,189,248,0.16) !important; color: #bae6fd !important; font-weight: 600; text-align: center; }
+    </style>
 </head>
 <body>
 
@@ -19,7 +33,7 @@
         <div class="nav-brand">Dr. AIT Smart Campus</div>
         <div class="nav-links">
             <button class="nav-btn active" onclick="switchTab('map-section-view')">🗺️ Campus Navigation</button>
-            <button class="nav-btn" onclick="switchTab('availability-section-view')">📅 Room Availability</button>
+            <button class="nav-btn" onclick="switchTab('availability-section-view')">🎓 Student</button>
             <a class="nav-btn" href="teacher.html" style="text-decoration:none; display:inline-flex; align-items:center;">👩‍🏫 Lecturer Slot Booking</a>
             <a class="nav-btn" href="admin.html" style="text-decoration:none; display:inline-flex; align-items:center;">🔐 Timetable Admin</a>
         </div>
@@ -27,7 +41,7 @@
 
     <header>
         <h1>Smart Campus Navigation</h1>
-        <p>Dr. Ambedkar Institute of Technology • Find your destination & check room availability.</p>
+        <p>Dr. Ambedkar Institute of Technology • Find your destination & view student timetables.</p>
     </header>
 
     <main>
@@ -68,64 +82,60 @@
            </section>
        </div>
 
-        <!-- TAB 2: Class and Lab Availability View -->
+        <!-- TAB 2: Student Timetable View -->
         <div id="availability-section-view" class="tab-content">
             <div>
                 <section class="availability-box">
-                    <h2>Class/Lab Availability</h2>
-                    <p>Select a classroom or laboratory to check its real-time schedule.</p>
+                    <h2>Student Timetable</h2>
+                    <p>Select Branch, Semester, and Section to load the latest timetable (updates automatically after admin edits & approved lecturer bookings).</p>
 
-                    <label for="roomType">Select Room Type:</label>
-                    <select id="roomType">
-                        <option value="">Select room type</option>
-                        <option value="Classroom">Classroom</option>
-                        <option value="Laboratory">Laboratory</option>
+                    <label for="studentBranch">Select Engineering Branch:</label>
+                    <select id="studentBranch">
+                        <option value="">Select branch</option>
+                        <option value="CSE">Computer Science & Engineering (CSE)</option>
+                        <option value="ISE">Information Science & Engineering (ISE)</option>
+                        <option value="AIML">AI & Machine Learning (AIML)</option>
+                        <option value="AIDS">AI & Data Science (AIDS)</option>
+                        <option value="ECE">Electronics & Communication (ECE)</option>
+                        <option value="EEE">Electrical & Electronics (EEE)</option>
+                        <option value="ETE">Electronics & Telecommunication (ETE)</option>
+                        <option value="MECH">Mechanical Engineering (MECH)</option>
+                        <option value="CIVIL">Civil Engineering (CIVIL)</option>
+                        <option value="IEM">Industrial Engineering & Management (IEM)</option>
+                        <option value="BT">Biotechnology (BT)</option>
                     </select>
 
-                    <label for="roomSelect">Select Room Number:</label>
-                    <select id="roomSelect" disabled>
-                        <option value="">Select a room</option>
+                    <label for="studentSem">Select Semester:</label>
+                    <select id="studentSem">
+                        <option value="">Select semester</option>
+                        <option value="1">Semester 1</option>
+                        <option value="2">Semester 2</option>
+                        <option value="3">Semester 3</option>
+                        <option value="4">Semester 4</option>
+                        <option value="5">Semester 5</option>
+                        <option value="6">Semester 6</option>
+                        <option value="7">Semester 7</option>
+                        <option value="8">Semester 8</option>
                     </select>
 
-                    <label for="customRoom">Or enter room number manually:</label>
-                    <input type="text" id="customRoom" placeholder="Example: C326">
-
-                    <label id="sectionLabel" for="sectionSelect">Enter Section:</label>
-                    <input type="text" id="sectionSelect" placeholder="Example: A, B, C, or D">
-
-                    <label id="batchLabel" for="batchSelect">Enter Lab Batch (For Labs Only):</label>
-                    <input type="text" id="batchSelect" placeholder="Example: C3 (leave empty for theory)">
-
-                    <label for="availabilityDay">Select Day:</label>
-                    <select id="availabilityDay">
-                        <option value="">Select day</option>
-                        <option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option>
+                    <label for="studentSection">Select Section (A–Z):</label>
+                    <select id="studentSection">
+                        <option value="">Select section</option>
                     </select>
 
-                    <label for="availabilityPeriod">Select Period:</label>
-                    <select id="availabilityPeriod">
-                        <option value="">Select period</option>
-                        <option value="09:00">Period 1 (09:00 – 09:55)</option>
-                        <option value="09:55">Period 2 (09:55 – 10:50)</option>
-                        <option value="break:morning">Morning Break (10:50 – 11:10)</option>
-                        <option value="11:10">Period 3 (11:10 – 12:05)</option>
-                        <option value="12:05">Period 4 (12:05 – 13:00)</option>
-                        <option value="break:lunch">Lunch Break (13:00 – 13:45)</option>
-                        <option value="13:45">Period 5 (13:45 – 14:40)</option>
-                        <option value="14:40">Period 6 (14:40 – 15:35)</option>
-                        <option value="15:35">Period 7 (15:35 – 16:30)</option>
-                    </select>
+                    <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+                        <button id="loadStudentTimetableBtn" type="button" style="flex:1; min-width:180px;">Show Full Timetable</button>
+                        <button id="refreshTimetableBtn" type="button" style="flex:0 1 auto; width:auto; background:#334155; box-shadow:none;">Refresh Live Data</button>
+                    </div>
 
-                    <button id="checkAvailabilityButton">Check Availability</button>
-
-                    <div id="availabilityResult">
-                        <p>Room availability information will appear here.</p>
+                    <div id="studentTimetableResult">
+                        <p>Select Branch, Semester, and Section to view the full weekly timetable.</p>
                     </div>
                 </section>
 
                 <aside id="periodTimingsCard">
                     <h3>🕒 Period, Break & Lunch Timings</h3>
-                    <p>Pick the matching period from the dropdown to check occupancy.</p>
+                    <p>Reference timings for all periods and breaks.</p>
                     <table>
                         <thead>
                             <tr>

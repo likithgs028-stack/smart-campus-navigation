@@ -29,7 +29,25 @@ const checkAvailabilityButton =
 const availabilityResult =
     document.getElementById("availabilityResult");
 
-// Auto-uppercase text inputs inside Room Availability tab only
+// Student Timetable Elements (Branch, Semester 1-8, Section A-Z)
+const studentBranch = document.getElementById("studentBranch");
+const studentSem = document.getElementById("studentSem");
+const studentSection = document.getElementById("studentSection");
+const loadStudentTimetableBtn = document.getElementById("loadStudentTimetableBtn");
+const refreshTimetableBtn = document.getElementById("refreshTimetableBtn");
+const studentTimetableResult = document.getElementById("studentTimetableResult");
+
+if (studentSection) {
+    for (let code = 65; code <= 90; code++) {
+        const letter = String.fromCharCode(code);
+        const opt = document.createElement("option");
+        opt.value = letter;
+        opt.textContent = `Section ${letter}`;
+        studentSection.appendChild(opt);
+    }
+}
+
+// Auto-uppercase text inputs inside Student / Availability tab only
 document.querySelectorAll('#availability-section-view input[type="text"]').forEach((input) => {
     input.setAttribute("autocapitalize", "characters");
     input.addEventListener("input", () => {
@@ -509,6 +527,7 @@ function drawPathOnMap(pathArray, distance) {
 // =====================================
 
 async function loadRooms() {
+    if (!roomType || !roomSelect) return;
     try {
         const response = await fetch(`${API_BASE}/rooms`);
         if (!response.ok) throw new Error("Unable to fetch rooms");
@@ -527,7 +546,9 @@ async function loadRooms() {
         if (roomType.value) {
             populateRoomDropdown(roomType.value, roomSelect.value);
         }
-        availabilityResult.innerHTML = "<p>Unable to load rooms. Check backend connection (saved custom rooms are still available).</p>";
+        if (availabilityResult) {
+            availabilityResult.innerHTML = "<p>Unable to load rooms. Check backend connection (saved custom rooms are still available).</p>";
+        }
     }
 }
 
@@ -537,7 +558,7 @@ async function loadRooms() {
 
 async function loadTimetable() {
     try {
-        const response = await fetch(`${API_BASE}/timetable`);
+        const response = await fetch(`${API_BASE}/timetable?_=${Date.now()}`, { cache: "no-store" });
         if (!response.ok) throw new Error("Unable to fetch timetable");
         const responseData = await response.json();
         if (responseData.status !== "success") throw new Error("Timetable API error");
@@ -618,6 +639,7 @@ function getCombinedRoomsForType(selectedType) {
 }
 
 function populateRoomDropdown(selectedType, selectedRoomValue = "") {
+    if (!roomSelect) return;
     roomSelect.innerHTML = '<option value="">Select a room</option>';
     roomSelect.disabled = true;
 
@@ -625,7 +647,7 @@ function populateRoomDropdown(selectedType, selectedRoomValue = "") {
 
     const filteredRooms = getCombinedRoomsForType(selectedType);
     if (filteredRooms.length === 0) {
-        availabilityResult.innerHTML = "<p>No rooms found for this room type.</p>";
+        if (availabilityResult) availabilityResult.innerHTML = "<p>No rooms found for this room type.</p>";
         return;
     }
 
@@ -648,6 +670,7 @@ function populateRoomDropdown(selectedType, selectedRoomValue = "") {
 }
 
 function syncSectionAndBatchInputs(selectedType) {
+    if (!sectionSelect || !batchSelect) return;
     if (selectedType === "Classroom") {
         sectionSelect.disabled = false;
         batchSelect.value = "";
@@ -668,22 +691,25 @@ function syncSectionAndBatchInputs(selectedType) {
     }
 }
 
-roomType.addEventListener("change", function() {
-    const selectedType = roomType.value;
-    customRoom.value = "";
-    availabilityResult.innerHTML = "<p>Choose a room, day and period to continue.</p>";
-    syncSectionAndBatchInputs(selectedType);
+if (roomType) {
+    roomType.addEventListener("change", function() {
+        const selectedType = roomType.value;
+        if (customRoom) customRoom.value = "";
+        if (availabilityResult) availabilityResult.innerHTML = "<p>Choose a room, day and period to continue.</p>";
+        syncSectionAndBatchInputs(selectedType);
 
-    if (selectedType === "") {
-        roomSelect.innerHTML = '<option value="">Select a room</option>';
-        roomSelect.disabled = true;
-        return;
-    }
+        if (selectedType === "") {
+            if (roomSelect) {
+                roomSelect.innerHTML = '<option value="">Select a room</option>';
+                roomSelect.disabled = true;
+            }
+            return;
+        }
 
-    populateRoomDropdown(selectedType);
-});
-
-syncSectionAndBatchInputs(roomType.value);
+        populateRoomDropdown(selectedType);
+    });
+    syncSectionAndBatchInputs(roomType.value);
+}
 
 // =====================================
 // 13. CHECK ROOM AVAILABILITY (BY PERIOD)
@@ -728,64 +754,173 @@ function checkRoomInPeriod(selectedRoom, selectedDay, periodStart) {
     return { occupied: false, message: "" };
 }
 
-checkAvailabilityButton.addEventListener("click", function() {
-    const selectedType = roomType.value;
-    const manualRoom = customRoom.value.trim().toUpperCase();
-    const selectedRoom = (manualRoom || roomSelect.value).trim().toUpperCase();
-    const selectedSection = selectedType === "Laboratory" ? "" : sectionSelect.value.trim().toUpperCase();
-    const selectedBatch = selectedType === "Classroom" ? "" : batchSelect.value.trim().toUpperCase();
-    const selectedDay = availabilityDay.value;
-    const selectedPeriodValue = availabilityPeriod?.value || "";
+if (checkAvailabilityButton) {
+    checkAvailabilityButton.addEventListener("click", function() {
+        const selectedType = roomType?.value || "";
+        const manualRoom = (customRoom?.value || "").trim().toUpperCase();
+        const selectedRoom = (manualRoom || roomSelect?.value || "").trim().toUpperCase();
+        const selectedSection = selectedType === "Laboratory" ? "" : (sectionSelect?.value || "").trim().toUpperCase();
+        const selectedBatch = selectedType === "Classroom" ? "" : (batchSelect?.value || "").trim().toUpperCase();
+        const selectedDay = availabilityDay?.value || "";
+        const selectedPeriodValue = availabilityPeriod?.value || "";
 
-    if (selectedType === "" || selectedRoom === "" || selectedDay === "" || selectedPeriodValue === "") {
-        availabilityResult.innerHTML = "<p>Please select Room Type, Room, Day, and Period.</p>";
+        if (!selectedType || !selectedRoom || !selectedDay || !selectedPeriodValue) {
+            if (availabilityResult) availabilityResult.innerHTML = "<p>Please select Room Type, Room, Day, and Period.</p>";
+            return;
+        }
+
+        saveCustomRoom(selectedRoom, selectedType);
+        populateRoomDropdown(selectedType, selectedRoom);
+        if (manualRoom && customRoom) customRoom.value = "";
+
+        if (!timetableData) {
+            if (availabilityResult) availabilityResult.innerHTML = "<p>Timetable data is still loading. Please try again in a moment.</p>";
+            return;
+        }
+
+        const combinedRooms = getCombinedRoomsForType(selectedType);
+        const roomDetails = combinedRooms.find(
+            room => room.roomNumber.toLowerCase() === selectedRoom.toLowerCase()
+        ) || allRooms.find(
+            room => room.roomNumber.toLowerCase() === selectedRoom.toLowerCase()
+        );
+
+        const slotInfo = PERIOD_SLOT_MAP[selectedPeriodValue];
+        if (!slotInfo) {
+            if (availabilityResult) availabilityResult.innerHTML = "<p>Invalid period selected.</p>";
+            return;
+        }
+
+        let statusHtml = "";
+        if (slotInfo.kind === "break") {
+            statusHtml = `<strong style="color: #fde68a; font-size: 1.25em;">${escapeHTML(slotInfo.label.toUpperCase())}</strong><br><span>${escapeHTML(slotInfo.start)} – ${escapeHTML(slotInfo.end)} (Break time).</span>`;
+        } else {
+            const hit = checkRoomInPeriod(selectedRoom, selectedDay, selectedPeriodValue);
+            const slotWindowText = `${slotInfo.label} (${slotInfo.start} – ${slotInfo.end})`;
+            statusHtml = hit.occupied
+                ? `<strong style="color: #f87171; font-size: 1.3em;">OCCUPIED</strong><br><span>${escapeHTML(hit.message)} • ${escapeHTML(slotWindowText)}</span>`
+                : `<strong style="color: #4ade80; font-size: 1.3em;">FREE</strong><br><span>No classes scheduled in ${escapeHTML(slotWindowText)}.</span>`;
+        }
+
+        if (availabilityResult) {
+            availabilityResult.innerHTML = `
+                <div style="padding: 16px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.14); margin-bottom: 16px;">
+                    <h3 style="margin-top: 0;">Status</h3>
+                    ${statusHtml}
+                </div>
+                <h3>Selection Details</h3>
+                <p><strong>Room:</strong> ${escapeHTML(selectedRoom)} (${escapeHTML(roomDetails?.name || "Custom Room")})</p>
+                <p><strong>Your Profile:</strong> Section ${escapeHTML(selectedSection || "None")} | Batch ${escapeHTML(selectedBatch || "None")}</p>
+                <p><strong>Checked for:</strong> ${escapeHTML(selectedDay)} • ${escapeHTML(slotInfo.label)} (${escapeHTML(slotInfo.start)} – ${escapeHTML(slotInfo.end)})</p>
+            `;
+        }
+    });
+}
+
+// =====================================
+// 13B. STUDENT TIMETABLE (BRANCH, SEM, A-Z)
+// =====================================
+
+const DAYS_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const PERIOD_ROWS = [
+    { type: "period", start: "09:00", label: "P1 (09:00–09:55)" },
+    { type: "period", start: "09:55", label: "P2 (09:55–10:50)" },
+    { type: "break",  label: "Morning Break (10:50–11:10)" },
+    { type: "period", start: "11:10", label: "P3 (11:10–12:05)" },
+    { type: "period", start: "12:05", label: "P4 (12:05–13:00)" },
+    { type: "lunch",  label: "Lunch Break (13:00–13:45)" },
+    { type: "period", start: "13:45", label: "P5 (13:45–14:40)" },
+    { type: "period", start: "14:40", label: "P6 (14:40–15:35)" },
+    { type: "period", start: "15:35", label: "P7 (15:35–16:30)" }
+];
+
+function formatSlotCell(slot) {
+    if (!slot) return `<span style="color:#64748b;">Free</span>`;
+    if (slot.type === "theory") {
+        return `<strong>${escapeHTML(slot.subject || "Theory")}</strong><br><span style="color:#94a3b8;">Room: ${escapeHTML(slot.room || "-")}</span>`;
+    }
+    if (slot.type === "lab") {
+        const batches = Object.entries(slot.batches || {})
+            .map(([b, r]) => `${escapeHTML(b)}→${escapeHTML(r)}`)
+            .join(", ");
+        return `<strong>Lab</strong><br><span style="color:#94a3b8;">${batches || "-"}</span>`;
+    }
+    return escapeHTML(JSON.stringify(slot));
+}
+
+function resolveSectionSchedule(branch, sem, section) {
+    const sections = timetableData?.sections || {};
+    const candidates = [
+        `${branch}_${sem}_${section}`,
+        `${branch}-${sem}-${section}`,
+        `${branch}${sem}${section}`,
+        section
+    ];
+    for (const key of candidates) {
+        if (sections[key]?.schedule) return { key, schedule: sections[key].schedule };
+    }
+    return { key: section, schedule: null };
+}
+
+async function renderStudentTimetable(forceRefresh = false) {
+    if (!studentTimetableResult) return;
+    const branch = studentBranch?.value || "";
+    const sem = studentSem?.value || "";
+    const section = studentSection?.value || "";
+
+    if (!branch || !sem || !section) {
+        studentTimetableResult.innerHTML = "<p>Please select Branch, Semester, and Section (A–Z).</p>";
         return;
     }
 
-    saveCustomRoom(selectedRoom, selectedType);
-    populateRoomDropdown(selectedType, selectedRoom);
-    if (manualRoom) customRoom.value = "";
+    if (forceRefresh || !timetableData) {
+        studentTimetableResult.innerHTML = "<p>Loading latest timetable from server...</p>";
+        await loadTimetable();
+    }
 
-    if (!timetableData) {
-        availabilityResult.innerHTML = "<p>Timetable data is still loading. Please try again in a moment.</p>";
+    const { key, schedule } = resolveSectionSchedule(branch, sem, section);
+    if (!schedule) {
+        studentTimetableResult.innerHTML = `
+            <p>No timetable entries found yet for <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(section)}</strong> (checked key: <code>${escapeHTML(key)}</code>).</p>
+            <p style="color:#94a3b8; font-size:0.88rem;">Once admin saves slots or approves a lecturer booking for this section, it will appear here.</p>
+        `;
         return;
     }
 
-    const combinedRooms = getCombinedRoomsForType(selectedType);
-    const roomDetails = combinedRooms.find(
-        room => room.roomNumber.toLowerCase() === selectedRoom.toLowerCase()
-    ) || allRooms.find(
-        room => room.roomNumber.toLowerCase() === selectedRoom.toLowerCase()
-    );
+    const rowsHtml = PERIOD_ROWS.map(row => {
+        if (row.type === "break") {
+            return `<tr class="break-row"><td>${row.label}</td><td colspan="6">Break</td></tr>`;
+        }
+        if (row.type === "lunch") {
+            return `<tr class="lunch-row"><td>${row.label}</td><td colspan="6">Lunch Break</td></tr>`;
+        }
+        const cells = DAYS_ORDER.map(d => `<td>${formatSlotCell(schedule?.[d]?.[row.start])}</td>`).join("");
+        return `<tr><td><strong>${row.label}</strong></td>${cells}</tr>`;
+    }).join("");
 
-    const slotInfo = PERIOD_SLOT_MAP[selectedPeriodValue];
-    if (!slotInfo) {
-        availabilityResult.innerHTML = "<p>Invalid period selected.</p>";
-        return;
-    }
-
-    let statusHtml = "";
-    if (slotInfo.kind === "break") {
-        statusHtml = `<strong style="color: #fde68a; font-size: 1.25em;">${escapeHTML(slotInfo.label.toUpperCase())}</strong><br><span>${escapeHTML(slotInfo.start)} – ${escapeHTML(slotInfo.end)} (Break time).</span>`;
-    } else {
-        const hit = checkRoomInPeriod(selectedRoom, selectedDay, selectedPeriodValue);
-        const slotWindowText = `${slotInfo.label} (${slotInfo.start} – ${slotInfo.end})`;
-        statusHtml = hit.occupied
-            ? `<strong style="color: #f87171; font-size: 1.3em;">OCCUPIED</strong><br><span>${escapeHTML(hit.message)} • ${escapeHTML(slotWindowText)}</span>`
-            : `<strong style="color: #4ade80; font-size: 1.3em;">FREE</strong><br><span>No classes scheduled in ${escapeHTML(slotWindowText)}.</span>`;
-    }
-
-    availabilityResult.innerHTML = `
-        <div style="padding: 16px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.14); margin-bottom: 16px;">
-            <h3 style="margin-top: 0;">Status</h3>
-            ${statusHtml}
+    studentTimetableResult.innerHTML = `
+        <p style="margin-bottom:0.5rem;">
+            Showing live timetable for <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(section)}</strong>
+        </p>
+        <div class="timetable-grid-wrap">
+            <table class="student-timetable">
+                <thead>
+                    <tr>
+                        <th>Period</th>
+                        ${DAYS_ORDER.map(d => `<th>${d}</th>`).join("")}
+                    </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+            </table>
         </div>
-        <h3>Selection Details</h3>
-        <p><strong>Room:</strong> ${escapeHTML(selectedRoom)} (${escapeHTML(roomDetails?.name || "Custom Room")})</p>
-        <p><strong>Your Profile:</strong> Section ${escapeHTML(selectedSection || "None")} | Batch ${escapeHTML(selectedBatch || "None")}</p>
-        <p><strong>Checked for:</strong> ${escapeHTML(selectedDay)} • ${escapeHTML(slotInfo.label)} (${escapeHTML(slotInfo.start)} – ${escapeHTML(slotInfo.end)})</p>
     `;
-});
+}
+
+loadStudentTimetableBtn?.addEventListener("click", () => renderStudentTimetable(true));
+refreshTimetableBtn?.addEventListener("click", () => renderStudentTimetable(true));
+studentBranch?.addEventListener("change", () => { if (studentSem?.value && studentSection?.value) renderStudentTimetable(false); });
+studentSem?.addEventListener("change", () => { if (studentBranch?.value && studentSection?.value) renderStudentTimetable(false); });
+studentSection?.addEventListener("change", () => { if (studentBranch?.value && studentSem?.value) renderStudentTimetable(false); });
 
 // =====================================
 // 13.5 LOAD CAMPUS GRAPH
@@ -900,6 +1035,12 @@ function switchTab(tabId) {
 
     if (tabId === "map-section-view") {
         setTimeout(() => map.invalidateSize(), 50);
+    } else if (tabId === "availability-section-view") {
+        loadTimetable().then(() => {
+            if (studentBranch?.value && studentSem?.value && studentSection?.value) {
+                renderStudentTimetable(false);
+            }
+        });
     }
 
     window.scrollTo({ top: 0, behavior: "smooth" });
