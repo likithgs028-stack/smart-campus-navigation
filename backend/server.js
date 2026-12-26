@@ -133,6 +133,44 @@ app.get("/api/rooms", async (req, res) => {
     }
 });
 
+// Save a manually entered room into MongoDB Atlas so it appears in Select Room Number
+app.post("/api/rooms", async (req, res) => {
+    try {
+        if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
+
+        const roomNumber = String(req.body.roomNumber || "").trim();
+        const type = req.body.type === "Laboratory" ? "Laboratory" : "Classroom";
+        const name = String(req.body.name || "Custom Room").trim() || "Custom Room";
+
+        if (!roomNumber) {
+            return res.status(400).json({ status: "error", message: "Room number is required." });
+        }
+
+        const roomsCol = db.collection("rooms");
+        const existing = await roomsCol.findOne({
+            roomNumber: { $regex: `^${roomNumber.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
+            type
+        });
+
+        if (existing) {
+            return res.json({ status: "success", data: existing, alreadyExists: true });
+        }
+
+        const doc = {
+            roomNumber,
+            type,
+            name,
+            createdAt: new Date()
+        };
+        await roomsCol.insertOne(doc);
+
+        res.status(201).json({ status: "success", data: doc, alreadyExists: false });
+    } catch (error) {
+        console.error("Add room error:", error);
+        res.status(500).json({ status: "error", message: "Unable to save room." });
+    }
+});
+
 // Admin Login
 app.post("/api/admin/login", async (req, res) => {
     try {
@@ -149,7 +187,7 @@ app.post("/api/admin/login", async (req, res) => {
     }
 });
 
-// Single-Number OTP Request
+// Single-Number OTP Request (Telegram Bot API - Free)
 app.post("/api/admin/request-reset", async (req, res) => {
     try {
         if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
@@ -164,10 +202,10 @@ app.post("/api/admin/request-reset", async (req, res) => {
             });
         }
 
-        if (!process.env.FAST2SMS_API_KEY) {
+        if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_ADMIN_CHAT_ID) {
             return res.status(500).json({
                 status: "error",
-                message: "FAST2SMS_API_KEY is missing on Render."
+                message: "TELEGRAM_BOT_TOKEN or TELEGRAM_ADMIN_CHAT_ID is missing on Render."
             });
         }
 
@@ -180,32 +218,30 @@ app.post("/api/admin/request-reset", async (req, res) => {
             { $set: { resetOtp: otp, otpExpiresAt } }
         );
 
-        const tenDigitPhone = allowedPhone.replace(/^\+91/, "");
-        const smsRes = await fetch("https://www.fast2sms.com/dev/bulkV2", {
-            method: "POST",
-            headers: {
-                "authorization": process.env.FAST2SMS_API_KEY,
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                route: "q",
-                message: `Your Dr. AIT Smart Campus Admin OTP is ${otp}. Valid for 5 minutes.`,
-                numbers: tenDigitPhone
-            })
-        });
+        const tgRes = await fetch(
+            `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`,
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    chat_id: process.env.TELEGRAM_ADMIN_CHAT_ID,
+                    text: `Dr. AIT Smart Campus Admin OTP: ${otp} (valid for 5 minutes).`
+                })
+            }
+        );
 
-        const smsData = await smsRes.json();
-        if (!smsRes.ok || !smsData.return) {
-            console.error("Fast2SMS error:", smsData);
+        const tgData = await tgRes.json();
+        if (!tgRes.ok || !tgData.ok) {
+            console.error("Telegram OTP error:", tgData);
             return res.status(500).json({
                 status: "error",
-                message: smsData.message || "Failed to send SMS OTP. Check Render logs."
+                message: tgData.description || "Failed to send Telegram OTP. Check Render logs."
             });
         }
 
         res.json({
             status: "success",
-            message: "OTP sent to your registered phone number (valid for 5 minutes)."
+            message: "OTP sent to your Telegram (valid for 5 minutes)."
         });
     } catch (error) {
         console.error("OTP request error:", error);
