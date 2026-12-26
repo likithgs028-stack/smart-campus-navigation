@@ -228,16 +228,21 @@ main {
     color: #e2e8f0 !important;
 }
 
-#periodTimingsCard tbody tr:nth-child(3) td {
-    background: rgba(245, 158, 11, 0.22) !important;
-    color: #fde68a !important;
-    font-weight: 600;
+/* High-contrast Morning Break & Lunch Break rows */
+#periodTimingsCard tbody tr:nth-child(3),
+#periodTimingsCard tbody tr:nth-child(3) td,
+#periodTimingsCard tbody tr:nth-child(3) strong {
+    background: #fef08a !important;
+    color: #0f172a !important;
+    font-weight: 700;
 }
 
-#periodTimingsCard tbody tr:nth-child(6) td {
-    background: rgba(56, 189, 248, 0.22) !important;
-    color: #bae6fd !important;
-    font-weight: 600;
+#periodTimingsCard tbody tr:nth-child(6),
+#periodTimingsCard tbody tr:nth-child(6) td,
+#periodTimingsCard tbody tr:nth-child(6) strong {
+    background: #bae6fd !important;
+    color: #0f172a !important;
+    font-weight: 700;
 }
 
 h2 {
