@@ -24,7 +24,7 @@
         <div class="nav-brand">Dr. AIT Timetable Admin</div>
         <div class="nav-links">
             <a class="nav-btn" href="index.html" style="text-decoration:none;">← Back to Campus App</a>
-            <a class="nav-btn" href="teacher.html" style="text-decoration:none;">👩‍🏫 Lecturer Booking</a>
+            <a id="lecturerBookingNavLink" class="nav-btn hidden" href="teacher.html" style="text-decoration:none;">👩‍🏫 Lecturer Booking</a>
         </div>
     </nav>
 
@@ -156,9 +156,15 @@
         let timetableDoc = null;
 
         function token() { return sessionStorage.getItem("aitAdminToken"); }
+        function syncNavVisibility(activePanelId) {
+            const navLink = document.getElementById("lecturerBookingNavLink");
+            if (!navLink) return;
+            navLink.classList.toggle("hidden", activePanelId !== "editorPanel");
+        }
         function togglePanels(id) {
             ["loginPanel", "resetPanel", "editorPanel"].forEach(p => document.getElementById(p).classList.add("hidden"));
             document.getElementById(id).classList.remove("hidden");
+            syncNavVisibility(id);
         }
         function toggleSlotInputs() {
             const isLab = document.getElementById("slotType").value === "lab";
@@ -201,7 +207,11 @@
             if (res.ok) setTimeout(() => togglePanels("loginPanel"), 1000);
         }
 
-        function logout() { sessionStorage.removeItem("aitAdminToken"); location.reload(); }
+        function logout() {
+            sessionStorage.removeItem("aitAdminToken");
+            syncNavVisibility("loginPanel");
+            location.reload();
+        }
 
         async function loadAllAdminData() {
             await Promise.all([loadTimetable(), loadTeachers(), loadBookings()]);
@@ -342,6 +352,7 @@
         }
 
         if (token()) { togglePanels("editorPanel"); loadAllAdminData(); }
+        else { syncNavVisibility("loginPanel"); }
     </script>
 </body>
 </html>
