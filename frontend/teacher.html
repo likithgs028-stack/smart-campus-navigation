@@ -245,7 +245,7 @@
             </div>
         </section>
 
-        <!-- VIEWPORT 2: Slot Booking (Single Date Only, Gated Send Button, 1 Booking at a Time, 15-Min Timer) -->
+        <!-- VIEWPORT 2: Slot Booking (Single Date Only, Semester 1-8, Gated Send Button, 1 Booking at a Time, 15-Min Timer) -->
         <section id="bookingViewport" style="display:none;">
             <div class="availability-box" style="max-width:1080px; margin-bottom:1.5rem;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
@@ -265,6 +265,20 @@
                     <div>
                         <label for="roomNumber">Room Number</label>
                         <input type="text" id="roomNumber" placeholder="e.g. C326">
+                    </div>
+                    <div>
+                        <label for="semesterSelect">Semester</label>
+                        <select id="semesterSelect">
+                            <option value="">Select semester</option>
+                            <option value="1">Semester 1</option>
+                            <option value="2">Semester 2</option>
+                            <option value="3">Semester 3</option>
+                            <option value="4">Semester 4</option>
+                            <option value="5">Semester 5</option>
+                            <option value="6">Semester 6</option>
+                            <option value="7">Semester 7</option>
+                            <option value="8">Semester 8</option>
+                        </select>
                     </div>
                     <div>
                         <label for="sectionInput">Section</label>
@@ -321,7 +335,7 @@
                 <div style="overflow-x:auto;">
                     <table class="booking-table">
                         <thead>
-                            <tr><th>Date & Day</th><th>Room</th><th>Subject</th><th>Slot</th><th>Status</th></tr>
+                            <tr><th>Date & Day</th><th>Room</th><th>Sem / Sec</th><th>Subject</th><th>Slot</th><th>Status</th></tr>
                         </thead>
                         <tbody id="myBookingsBody"></tbody>
                     </table>
@@ -430,7 +444,7 @@
         bookingDateInput.addEventListener("change", updateBookingDateReadout);
 
         // Reset verification whenever any booking input changes
-        ["slotCategory", "roomNumber", "sectionInput", "batchInput", "subjectInput", "periodStart", "labBlock"].forEach(id => {
+        ["slotCategory", "roomNumber", "semesterSelect", "sectionInput", "batchInput", "subjectInput", "periodStart", "labBlock"].forEach(id => {
             const el = document.getElementById(id);
             if (!el) return;
             el.addEventListener("input", hideSubmitButton);
@@ -466,11 +480,23 @@
             clearInterval(timerInterval);
             localStorage.removeItem(TOKEN_KEY);
             localStorage.removeItem(PROFILE_KEY);
+            sessionStorage.removeItem(TOKEN_KEY);
+            sessionStorage.removeItem(PROFILE_KEY);
             currentLecturer = null;
             hideSubmitButton();
+            resetLecturerForm();
+
+            isRegisterMode = false;
+            document.getElementById("authTitle").textContent = "Lecturer Login";
+            document.getElementById("registerFields").style.display = "none";
+            document.getElementById("authSubmitBtn").textContent = "Login";
+            document.getElementById("toggleAuthModeBtn").textContent = "Create New Lecturer ID";
+            document.getElementById("authUsername").value = "";
+            document.getElementById("authPassword").value = "";
+
             workspace.style.display = "none";
             authModal.classList.remove("hidden");
-            if (message) authMessage.textContent = message;
+            authMessage.textContent = message;
         }
 
         function personalStorageKey(username) {
@@ -736,21 +762,24 @@
             tbody.innerHTML = bookingsCache.map(b => {
                 const dateVal = b.bookingDate || (b.days && b.days[0]) || "-";
                 const dayVal = b.dayName || (b.days && b.days[0]) || "";
+                const semSec = `${b.semester ? `Sem ${b.semester}` : "-"} / ${b.section || "-"}`;
                 const slotText = b.slotType === "lab" ? `Lab Block ${b.labBlock || "-"}` : `Period ${b.periodStart || "-"}`;
                 return `
                     <tr>
                         <td>${escapeHtml(dateVal)} ${dayVal && dayVal !== dateVal ? `(${escapeHtml(dayVal)})` : ""}</td>
-                        <td>${escapeHtml(b.roomNumber)} (${escapeHtml(b.section || "-")})</td>
+                        <td>${escapeHtml(b.roomNumber)}</td>
+                        <td>${escapeHtml(semSec)}</td>
                         <td>${escapeHtml(b.subject)}</td>
                         <td>${escapeHtml(slotText)}</td>
                         <td><span class="status-badge ${escapeHtml(b.status)}">${escapeHtml(b.status)}</span></td>
                     </tr>
                 `;
-            }).join("") || `<tr><td colspan="5">No booking requests yet.</td></tr>`;
+            }).join("") || `<tr><td colspan="6">No booking requests yet.</td></tr>`;
         }
 
         function getSelectedSlotConfig() {
             const room = document.getElementById("roomNumber").value.trim().toUpperCase();
+            const semester = document.getElementById("semesterSelect").value.trim();
             const section = document.getElementById("sectionInput").value.trim().toUpperCase();
             const batch = document.getElementById("batchInput").value.trim().toUpperCase();
             const subject = document.getElementById("subjectInput").value.trim();
@@ -758,8 +787,8 @@
             const bookingDate = bookingDateInput.value;
             const dayName = getDayNameFromIsoDate(bookingDate);
             const periods = isLab ? LAB_BLOCKS[document.getElementById("labBlock").value] : [document.getElementById("periodStart").value];
-            const signature = JSON.stringify({ room, section, batch, subject, isLab, bookingDate, periods });
-            return { room, section, batch, subject, isLab, bookingDate, dayName, periods, signature };
+            const signature = JSON.stringify({ room, semester, section, batch, subject, isLab, bookingDate, periods });
+            return { room, semester, section, batch, subject, isLab, bookingDate, dayName, periods, signature };
         }
 
         function hasActiveLecturerBooking() {
@@ -842,8 +871,8 @@
                 box.innerHTML = `<span style="color:#fde047;">Select a valid Monday–Saturday date from the calendar.</span>`;
                 return;
             }
-            if (!cfg.room || !cfg.subject) {
-                box.innerHTML = `<span style="color:#fde047;">Room number and subject name are required.</span>`;
+            if (!cfg.room || !cfg.subject || !cfg.semester) {
+                box.innerHTML = `<span style="color:#fde047;">Room number, semester (1–8), and subject name are required.</span>`;
                 return;
             }
             if (hasActiveLecturerBooking()) {
@@ -859,6 +888,7 @@
                 body: JSON.stringify({
                     roomType: cfg.isLab ? "Laboratory" : "Classroom",
                     roomNumber: cfg.room,
+                    semester: cfg.semester,
                     section: cfg.section,
                     batch: cfg.batch,
                     subject: cfg.subject,
@@ -872,7 +902,7 @@
             const data = await res.json();
             hideSubmitButton();
             box.innerHTML = res.ok
-                ? `<strong style="color:#4ade80;">REQUEST SENT</strong> — Booked for <strong>${escapeHtml(cfg.bookingDate)} (${escapeHtml(cfg.dayName)})</strong> only. Waiting for admin approval.`
+                ? `<strong style="color:#4ade80;">REQUEST SENT</strong> — Booked for <strong>${escapeHtml(cfg.bookingDate)} (${escapeHtml(cfg.dayName)})</strong> • Sem <strong>${escapeHtml(cfg.semester)}</strong> only. Waiting for admin approval.`
                 : `<strong style="color:#f87171;">ERROR</strong> — ${escapeHtml(data.message)}`;
             await loadMyBookings();
         });
