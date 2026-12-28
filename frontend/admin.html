@@ -41,8 +41,40 @@
         }
         .admin-timetable th { background: rgba(30,41,59,0.95); color: #2dd4bf; }
         .admin-timetable td { background: rgba(15,23,42,0.72); color: #f8fafc; }
+        .admin-timetable td.editable-cell { cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+        .admin-timetable td.editable-cell:hover { border-color: #2dd4bf; background: rgba(13, 148, 136, 0.16); }
+        .admin-timetable td.selected-cell { outline: 2px solid #2dd4bf; outline-offset: -2px; background: rgba(13, 148, 136, 0.22); }
+        .admin-timetable td.override-today-cell {
+            background: rgba(45, 212, 191, 0.16) !important;
+            border: 2px solid #2dd4bf !important;
+        }
+        .override-today-badge {
+            display: inline-block;
+            margin-top: 0.25rem;
+            padding: 0.12rem 0.45rem;
+            border-radius: 999px;
+            background: #0d9488;
+            color: #ffffff;
+            font-size: 0.72rem;
+            font-weight: 700;
+        }
         .break-row td { background: rgba(250,204,21,0.16) !important; color: #fde047 !important; font-weight: 600; text-align: center; }
         .lunch-row td { background: rgba(56,189,248,0.16) !important; color: #bae6fd !important; font-weight: 600; text-align: center; }
+        .cell-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.45rem; }
+        .cell-btn {
+            border: 1px solid rgba(255,255,255,0.18);
+            background: rgba(30, 41, 59, 0.95);
+            color: #f8fafc;
+            border-radius: 6px;
+            padding: 0.2rem 0.45rem;
+            font-size: 0.72rem;
+            font-weight: 600;
+            cursor: pointer;
+            width: auto !important;
+            margin: 0 !important;
+            box-shadow: none !important;
+        }
+        .cell-btn.danger { background: rgba(153, 27, 27, 0.85); border-color: rgba(248, 113, 113, 0.5); }
         .activity-item {
             padding: 0.65rem 0.85rem; border-radius: 10px; background: rgba(15,23,42,0.6);
             border: 1px solid rgba(255,255,255,0.1); margin-top: 0.5rem; font-size: 0.88rem;
@@ -469,11 +501,14 @@
                     const slot = ov || schedule?.[day]?.[row.start] || null;
                     const isTodayOverride = Boolean(ov && isoDate === todayIso);
                     let rowspan = 1;
+                    let labBlock = "";
                     if (slot?.type === "lab" && nextRow?.type === "period") {
                         const nextSlot = timetableDoc?.dateOverrides?.[isoDate]?.[key]?.[nextRow.start] || schedule?.[day]?.[nextRow.start] || null;
-                        if (LAB_PAIR_TO_BLOCK[`${row.start}|${nextRow.start}`] && slot.subject === nextSlot?.subject) {
+                        const pairKey = `${row.start}|${nextRow.start}`;
+                        if (LAB_PAIR_TO_BLOCK[pairKey] && slot.subject === nextSlot?.subject) {
                             skipCells.add(`${rowIdx + 1}:${day}`);
                             rowspan = 2;
+                            labBlock = LAB_PAIR_TO_BLOCK[pairKey];
                         }
                     }
                     const badge = isTodayOverride ? `<br><span class="override-today-badge">⚡ Changed for Today</span>` : (ov?.bookingDate ? `<br><span style="color:#fde68a; font-size:0.74rem;">📅 ${escapeHtml(ov.bookingDate)} only</span>` : "");
@@ -481,27 +516,64 @@
                         : slot.type === "theory" ? `<strong>${escapeHtml(slot.subject || "Theory")}</strong><br><span style="color:#94a3b8;">Room: ${escapeHtml(slot.room || "-")}</span>${badge}`
                         : `<span style="color:#2dd4bf; font-weight:600;">${escapeHtml(slot.subject || "Lab")}</span><br><span style="color:#cbd5e1;">${Object.entries(slot.batches || {}).map(([b, r]) => `${escapeHtml(b)}: <strong>${escapeHtml(ROOM_LAB_LABELS[r] || "Lab")}</strong> (${escapeHtml(r)})`).join("<br>") || "-"}</span>${badge}`;
                     const cls = ["editable-cell", selectedCell?.day === day && selectedCell?.startTime === row.start ? "selected-cell" : "", isTodayOverride ? "override-today-cell" : ""].filter(Boolean).join(" ");
-                    return `<td class="${cls}"${rowspan > 1 ? ` rowspan="${rowspan}" style="vertical-align:middle;"` : ""} onclick="selectCellForEdit('${day}','${row.start}')">${body}</td>`;
+                    const deleteBtn = slot ? `<button type="button" class="cell-btn danger" onclick="event.stopPropagation(); quickDeleteSlot('${day}','${row.start}','${labBlock}')">Delete</button>` : "";
+                    return `
+                        <td class="${cls}"${rowspan > 1 ? ` rowspan="${rowspan}" style="vertical-align:middle;"` : ""} onclick="selectCellForEdit('${day}','${row.start}','${labBlock}')">
+                            ${body}
+                            <div class="cell-actions">
+                                <button type="button" class="cell-btn" onclick="event.stopPropagation(); selectCellForEdit('${day}','${row.start}','${labBlock}')">${slot ? "Edit" : "Add"}</button>
+                                ${deleteBtn}
+                            </div>
+                        </td>
+                    `;
                 }).join("");
                 return `<tr><td><strong>${row.label}</strong></td>${cells}</tr>`;
             }).join("");
         }
 
-        function selectCellForEdit(day, startTime) {
+        function selectCellForEdit(day, startTime, labBlock = "") {
             const { schedule } = resolveAdminSectionKey();
             const slot = schedule?.[day]?.[startTime] || null;
-            selectedCell = { day, startTime };
+            selectedCell = { day, startTime, labBlock };
             document.getElementById("day").value = day;
             document.getElementById("editorFormTitle").textContent = slot ? `Modify Slot — ${day} (${startTime})` : `Add Slot — ${day} (${startTime})`;
-            document.getElementById("slotType").value = slot?.type === "lab" ? "lab" : "theory";
-            toggleSlotInputs();
-            document.getElementById("periodStart").value = startTime;
-            document.getElementById("subject").value = slot?.subject || "";
-            document.getElementById("theoryRoom").value = slot?.room || "";
+            if (slot?.type === "lab") {
+                document.getElementById("slotType").value = "lab";
+                toggleSlotInputs();
+                document.getElementById("labBlock").value = labBlock || "1-2";
+                const entries = Object.entries(slot.batches || {});
+                document.getElementById("b1Code").value = entries[0]?.[0] || "";
+                document.getElementById("b1Room").value = entries[0]?.[1] || "";
+                document.getElementById("b2Code").value = entries[1]?.[0] || "";
+                document.getElementById("b2Room").value = entries[1]?.[1] || "";
+                document.getElementById("subject").value = slot.subject || "";
+            } else {
+                document.getElementById("slotType").value = "theory";
+                toggleSlotInputs();
+                document.getElementById("periodStart").value = startTime;
+                document.getElementById("subject").value = slot?.subject || "";
+                document.getElementById("theoryRoom").value = slot?.room || "";
+                document.getElementById("b1Code").value = "";
+                document.getElementById("b1Room").value = "";
+                document.getElementById("b2Code").value = "";
+                document.getElementById("b2Room").value = "";
+            }
             renderAdminTimetable();
+            document.getElementById("adminSlotFormSection").scrollIntoView({ behavior: "smooth", block: "nearest" });
         }
 
-        function clearEditorForm() { selectedCell = null; document.getElementById("subject").value = ""; document.getElementById("theoryRoom").value = ""; renderAdminTimetable(); }
+        function clearEditorForm() {
+            selectedCell = null;
+            document.getElementById("editorFormTitle").textContent = "Add / Edit / Modify Timetable Slot";
+            document.getElementById("subject").value = "";
+            document.getElementById("theoryRoom").value = "";
+            document.getElementById("b1Code").value = "";
+            document.getElementById("b1Room").value = "";
+            document.getElementById("b2Code").value = "";
+            document.getElementById("b2Room").value = "";
+            document.getElementById("editorMsg").textContent = "";
+            renderAdminTimetable();
+        }
 
         async function saveSlot() {
             const { key } = resolveAdminSectionKey();
@@ -522,13 +594,28 @@
             if (data.data) { timetableDoc = data.data; renderAdminTimetable(); }
         }
 
-        async function deleteSelectedSlot() {
-            if (!selectedCell) return;
+        async function quickDeleteSlot(day, startTime, labBlock = "") {
             const { key } = resolveAdminSectionKey();
-            const res = await fetch(`${API_BASE}/admin/timetable/slot`, { method: "DELETE", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ section: key, day: selectedCell.day, startTime: selectedCell.startTime }) });
+            if (!key) return;
+            const body = { section: key, day, startTime };
+            if (labBlock) body.labBlock = labBlock;
+            const res = await fetch(`${API_BASE}/admin/timetable/slot`, { method: "DELETE", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify(body) });
             const data = await res.json();
             if (res.status === 401) return logout();
-            if (data.data) { timetableDoc = data.data; selectedCell = null; renderAdminTimetable(); }
+            document.getElementById("editorMsg").textContent = data.message || "Slot deleted.";
+            if (data.data) {
+                timetableDoc = data.data;
+                if (selectedCell?.day === day && selectedCell?.startTime === startTime) selectedCell = null;
+                renderAdminTimetable();
+            }
+        }
+
+        async function deleteSelectedSlot() {
+            if (!selectedCell) {
+                document.getElementById("editorMsg").textContent = "Click a slot cell in the timetable first to delete it.";
+                return;
+            }
+            await quickDeleteSlot(selectedCell.day, selectedCell.startTime, selectedCell.labBlock || "");
         }
 
         async function loadTeachers() {
@@ -536,7 +623,6 @@
             if (res.status === 401) return logout();
             const rows = (await res.json()).data || [];
 
-            // Lecturer tab shows accounts that have logged in (or are approved)
             const loggedInAccounts = rows.filter(t => t.hasLoggedIn || t.lastLoginAt || t.status === "approved");
             document.getElementById("teacherList").innerHTML = loggedInAccounts.length ? loggedInAccounts.map(t => `
                 <div class="slot-card account-card clickable ${selectedLecturerUsername === t.username ? "selected" : ""}" onclick="inspectLecturer('${escapeHtml(t.username)}')">
@@ -552,7 +638,6 @@
                 </div>
             `).join("") : "<p>No lecturer accounts have logged in yet.</p>";
 
-            // Requests tab -> Login Requests
             const loginReqs = rows.filter(t => t.status === "pending" || t.status === "rejected" || !t.hasLoggedIn);
             document.getElementById("loginRequestsList").innerHTML = loginReqs.length ? loginReqs.map(t => `
                 <div class="slot-card">
@@ -583,7 +668,6 @@
             document.getElementById("lecturerInspector").classList.remove("hidden");
             document.getElementById("inspectorTitle").textContent = `@${payload.account.username} (${payload.account.fullName || "-"} • ${payload.account.department || "-"})`;
 
-            // Render Lecturer Timetable Grid
             const map = {};
             DAYS_ORDER.forEach(d => map[d] = {});
             (payload.timetable || []).forEach(item => {
@@ -614,7 +698,6 @@
                 }).join("")}</tr>`;
             }).join("");
 
-            // Render Activities + Bookings
             const activities = payload.activities || [];
             document.getElementById("inspectorActivityList").innerHTML = activities.length ? activities.map(a => `
                 <div class="activity-item">
