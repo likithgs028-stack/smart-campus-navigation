@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Smart Campus Navigation | Dr. AIT</title>
+    <link rel="icon" href="data:,">
 
     <!-- Google Fonts & Leaflet CSS -->
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -65,8 +66,8 @@
     <nav class="top-nav">
         <div class="nav-brand">Dr. AIT Smart Campus</div>
         <div class="nav-links">
-            <button class="nav-btn active" onclick="switchTab('map-section-view')">🗺️ Campus Navigation</button>
-            <button class="nav-btn" onclick="switchTab('availability-section-view')">🎓 Student</button>
+            <button class="nav-btn active" type="button" onclick="switchTab('map-section-view', this)">🗺️ Campus Navigation</button>
+            <button class="nav-btn" type="button" onclick="switchTab('availability-section-view', this)">🎓 Student</button>
             <a class="nav-btn" href="teacher.html" style="text-decoration:none; display:inline-flex; align-items:center;">👩‍🏫 Lecturer</a>
             <a class="nav-btn" href="admin.html" style="text-decoration:none; display:inline-flex; align-items:center;">🔐 Timetable Admin</a>
         </div>
@@ -95,8 +96,8 @@
                    <option value="">Select destination</option>
                </select>
 
-               <button id="navigateButton">Find Route</button>
-               <button id="locateMeBtn">📍 Show My Live Location</button>
+               <button id="navigateButton" type="button">Find Route</button>
+               <button id="locateMeBtn" type="button">📍 Show My Live Location</button>
 
                <label style="display:flex; align-items:center; gap:0.5rem; margin-top:0.65rem; cursor:pointer;">
                    <input type="checkbox" id="showLiveToDestRoute" checked>
@@ -159,7 +160,7 @@
                         <option value="">Select section</option>
                     </select>
 
-                    <div id="studentTimetableResult">
+                    <div id="studentTimetableResult" style="margin-top:1.25rem;">
                         <p>Select Branch, Semester, and Section to view the full weekly timetable.</p>
                     </div>
                 </section>

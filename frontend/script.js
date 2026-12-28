@@ -913,42 +913,74 @@ function getSectionLabSubjects(schedule) {
     return Array.from(subjects);
 }
 
-function resolveSectionSchedule(branch, sem, section) {
+function extractScheduleObj(sectionRecord) {
+    if (!sectionRecord || typeof sectionRecord !== "object") return null;
+    if (sectionRecord.schedule && typeof sectionRecord.schedule === "object") {
+        return sectionRecord.schedule;
+    }
+    // Support documents where days are stored directly on the section object
+    const hasDayKeys = DAYS_ORDER.some(d => sectionRecord[d] && typeof sectionRecord[d] === "object");
+    return hasDayKeys ? sectionRecord : null;
+}
+
+function resolveSectionSchedule(branch, sem, section, forcedKey = "") {
     const sections = timetableData?.sections || {};
     const keys = Object.keys(sections);
+
+    if (forcedKey && extractScheduleObj(sections[forcedKey])) {
+        return { key: forcedKey, schedule: extractScheduleObj(sections[forcedKey]) };
+    }
+
     const wanted = `${branch}_${sem}_${section}`.toUpperCase();
     const candidates = [
         `${branch}_${sem}_${section}`,
         `${branch}-${sem}-${section}`,
         `${branch}${sem}${section}`,
+        `${sem}_${section}`,
+        `${sem}${section}`,
         section
     ];
 
     for (const key of candidates) {
-        if (sections[key]?.schedule) return { key, schedule: sections[key].schedule };
+        const sched = extractScheduleObj(sections[key]);
+        if (sched) return { key, schedule: sched };
     }
 
     const exactCI = keys.find(k => String(k).toUpperCase() === wanted);
-    if (exactCI && sections[exactCI]?.schedule) {
-        return { key: exactCI, schedule: sections[exactCI].schedule };
+    if (exactCI && extractScheduleObj(sections[exactCI])) {
+        return { key: exactCI, schedule: extractScheduleObj(sections[exactCI]) };
     }
 
     const sectionUpper = String(section || "").toUpperCase();
-    const suffixMatches = keys.filter(k => String(k).toUpperCase().endsWith(`_${sectionUpper}`) || String(k).toUpperCase() === sectionUpper);
-    if (suffixMatches.length === 1 && sections[suffixMatches[0]]?.schedule) {
-        return { key: suffixMatches[0], schedule: sections[suffixMatches[0]].schedule };
+    const branchUpper = String(branch || "").toUpperCase();
+    const branchSectionMatch = keys.find(k => {
+        const ku = String(k).toUpperCase();
+        return ku.startsWith(`${branchUpper}_`) && (ku.endsWith(`_${sectionUpper}`) || ku.endsWith(sectionUpper));
+    });
+    if (branchSectionMatch && extractScheduleObj(sections[branchSectionMatch])) {
+        return { key: branchSectionMatch, schedule: extractScheduleObj(sections[branchSectionMatch]) };
+    }
+
+    const suffixMatch = keys.find(
+        k => String(k).toUpperCase().endsWith(`_${sectionUpper}`) || String(k).toUpperCase() === sectionUpper
+    );
+    if (suffixMatch && extractScheduleObj(sections[suffixMatch])) {
+        return { key: suffixMatch, schedule: extractScheduleObj(sections[suffixMatch]) };
     }
 
     return { key: section, schedule: null };
 }
 
-function getEffectiveSlot(schedule, section, day, periodStart, weekDates) {
+function getEffectiveSlot(schedule, resolvedKey, section, day, periodStart, weekDates) {
     const baseSlot = schedule?.[day]?.[periodStart] || null;
     const isoDate = weekDates[day];
     const dateOverrides = timetableData?.dateOverrides?.[isoDate] || {};
     const sectionKeyUpper = String(section || "").toUpperCase();
+    const resolvedUpper = String(resolvedKey || "").toUpperCase();
 
     const overrideForSection =
+        dateOverrides[resolvedKey]?.[periodStart] ||
+        dateOverrides[resolvedUpper]?.[periodStart] ||
         dateOverrides[section]?.[periodStart] ||
         dateOverrides[sectionKeyUpper]?.[periodStart] ||
         null;
@@ -956,7 +988,7 @@ function getEffectiveSlot(schedule, section, day, periodStart, weekDates) {
     return overrideForSection || baseSlot;
 }
 
-function buildScheduleGridData(schedule, section, fallbackLabs) {
+function buildScheduleGridData(schedule, resolvedKey, section, fallbackLabs) {
     const skipCells = new Set();
     const rows = [];
     const weekDates = getCurrentWeekDatesByDay();
@@ -979,11 +1011,11 @@ function buildScheduleGridData(schedule, section, fallbackLabs) {
             const cellKey = `${rowIdx}:${day}`;
             if (skipCells.has(cellKey)) continue;
 
-            const currentSlot = getEffectiveSlot(schedule, section, day, row.start, weekDates);
+            const currentSlot = getEffectiveSlot(schedule, resolvedKey, section, day, row.start, weekDates);
             let rowspan = 1;
 
             if (currentSlot?.type === "lab" && nextRow?.type === "period") {
-                const nextSlot = getEffectiveSlot(schedule, section, day, nextRow.start, weekDates);
+                const nextSlot = getEffectiveSlot(schedule, resolvedKey, section, day, nextRow.start, weekDates);
                 const currentSig = getLabSignature(currentSlot);
                 const nextSig = getLabSignature(nextSlot);
                 const isKnownLabPair =
@@ -1011,13 +1043,13 @@ function buildScheduleGridData(schedule, section, fallbackLabs) {
     return rows;
 }
 
-async function renderStudentTimetable(forceRefresh = false) {
+async function renderStudentTimetable(forceRefresh = false, forcedKey = "") {
     if (!studentTimetableResult) return;
     const branch = studentBranch?.value || "";
     const sem = studentSem?.value || "";
     const section = studentSection?.value || "";
 
-    if (!branch || !sem || !section) {
+    if (!forcedKey && (!branch || !sem || !section)) {
         studentTimetableResult.innerHTML = "<p>Please select Branch, Semester, and Section (A–Z).</p>";
         return;
     }
@@ -1036,18 +1068,24 @@ async function renderStudentTimetable(forceRefresh = false) {
         return;
     }
 
-    const { key, schedule } = resolveSectionSchedule(branch, sem, section);
+    const { key, schedule } = resolveSectionSchedule(branch, sem, section, forcedKey);
     if (!schedule) {
         const availableKeys = Object.keys(timetableData?.sections || {});
+        const quickButtons = availableKeys.length
+            ? `<div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+                ${availableKeys.map(k => `<button type="button" class="nav-btn" onclick="renderStudentTimetable(false, '${escapeHTML(k)}')">Load ${escapeHTML(k)}</button>`).join("")}
+               </div>`
+            : "";
         studentTimetableResult.innerHTML = `
             <p>No timetable entries found yet for <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(section)}</strong> (checked key: <code>${escapeHTML(key)}</code>).</p>
             <p style="color:#94a3b8; font-size:0.88rem;">Available sections in DB: ${availableKeys.length ? escapeHTML(availableKeys.join(", ")) : "none"}.</p>
+            ${quickButtons}
         `;
         return;
     }
 
     const fallbackLabs = getSectionLabSubjects(schedule);
-    const gridRows = buildScheduleGridData(schedule, section, fallbackLabs);
+    const gridRows = buildScheduleGridData(schedule, key, section, fallbackLabs);
 
     const rowsHtml = gridRows.map(row => {
         if (row.kind === "break") {
@@ -1065,7 +1103,7 @@ async function renderStudentTimetable(forceRefresh = false) {
 
     studentTimetableResult.innerHTML = `
         <p style="margin-bottom:0.5rem;">
-            Showing live timetable for <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(section)}</strong> (${escapeHTML(key)})
+            Showing live timetable for <strong>${escapeHTML(branch || "Selected")}</strong> • Sem <strong>${escapeHTML(sem || "-")}</strong> • Section <strong>${escapeHTML(section || key)}</strong> (${escapeHTML(key)})
         </p>
         <div class="timetable-grid-wrap">
             <table class="student-timetable">
@@ -1118,7 +1156,7 @@ const locateMeBtn = document.getElementById("locateMeBtn");
 let userMarker = null;
 let userCircle = null;
 
-locateMeBtn.addEventListener("click", function() {
+locateMeBtn?.addEventListener("click", function() {
     if (!navigator.geolocation) {
         alert("Your browser does not support GPS location.");
         return;
@@ -1174,9 +1212,7 @@ locateMeBtn.addEventListener("click", function() {
 // 16. TAB SWITCHER FUNCTION
 // =====================================
 
-function switchTab(tabId) {
-    console.log("Switching to tab:", tabId);
-
+function switchTab(tabId, triggerEl = null) {
     document.querySelectorAll(".tab-content").forEach(tab => {
         tab.classList.remove("active");
         tab.style.display = "none";
@@ -1190,12 +1226,10 @@ function switchTab(tabId) {
     if (targetTab) {
         targetTab.classList.add("active");
         targetTab.style.display = "block";
-    } else {
-        console.error("Tab not found:", tabId);
     }
 
-    if (typeof event !== "undefined" && event && event.currentTarget) {
-        event.currentTarget.classList.add("active");
+    if (triggerEl) {
+        triggerEl.classList.add("active");
     }
 
     if (tabId === "map-section-view") {

@@ -56,12 +56,20 @@ function getDayNameFromIsoDate(isoDate = "") {
 async function seedTimetableIfEmpty() {
     const col = db.collection("timetable_config");
     const existing = await col.findOne({ _id: "active_timetable" });
-    if (!existing) {
+    if (!existing || !existing.sections || Object.keys(existing.sections).length === 0) {
         const timetablePath = path.join(__dirname, "..", "data", "timetable.json");
         const fallbackPath = path.join(__dirname, "data", "timetable.json");
         const fileToRead = fs.existsSync(timetablePath) ? timetablePath : fallbackPath;
-        const initialData = JSON.parse(fs.readFileSync(fileToRead, "utf8"));
-        await col.insertOne({ _id: "active_timetable", dateOverrides: {}, ...initialData });
+        if (fs.existsSync(fileToRead)) {
+            const initialData = JSON.parse(fs.readFileSync(fileToRead, "utf8"));
+            await col.updateOne(
+                { _id: "active_timetable" },
+                { $set: { dateOverrides: existing?.dateOverrides || {}, ...initialData } },
+                { upsert: true }
+            );
+        } else if (!existing) {
+            await col.insertOne({ _id: "active_timetable", dateOverrides: {}, sections: {} });
+        }
     }
 }
 
@@ -701,7 +709,10 @@ app.put("/api/admin/timetable/slot", requireAdmin, async (req, res) => {
     try {
         const { section, day, slotType, periodStart, labBlock, subject, room, batches } = req.body;
         const col = db.collection("timetable_config");
-        const doc = await col.findOne({ _id: "active_timetable" });
+        const doc = (await col.findOne({ _id: "active_timetable" })) || { _id: "active_timetable", sections: {} };
+        doc.sections = doc.sections || {};
+        doc.sections[section] = doc.sections[section] || { schedule: {} };
+        doc.sections[section].schedule = doc.sections[section].schedule || {};
         const secSchedule = doc.sections[section].schedule[day] || (doc.sections[section].schedule[day] = {});
 
         if (slotType === "theory") {
@@ -716,7 +727,11 @@ app.put("/api/admin/timetable/slot", requireAdmin, async (req, res) => {
             });
         }
 
-        await col.updateOne({ _id: "active_timetable" }, { $set: { sections: doc.sections } });
+        await col.updateOne(
+            { _id: "active_timetable" },
+            { $set: { sections: doc.sections } },
+            { upsert: true }
+        );
         const updated = await col.findOne({ _id: "active_timetable" });
         res.json({ status: "success", data: updated });
     } catch (error) {
@@ -730,7 +745,7 @@ app.delete("/api/admin/timetable/slot", requireAdmin, async (req, res) => {
         const { section, day, startTime, labBlock } = req.body;
         const col = db.collection("timetable_config");
         const doc = await col.findOne({ _id: "active_timetable" });
-        const secSchedule = doc.sections[section]?.schedule?.[day];
+        const secSchedule = doc?.sections?.[section]?.schedule?.[day];
 
         if (secSchedule) {
             if (labBlock && LAB_BLOCKS[labBlock]) {
