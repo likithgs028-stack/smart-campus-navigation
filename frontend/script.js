@@ -842,10 +842,11 @@ const ROOM_LAB_LABELS = {
 function getLabSignature(slot) {
     if (!slot || slot.type !== "lab") return null;
     const batches = Object.entries(slot.batches || {})
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([b, r]) => `${b}:${String(r).trim().toUpperCase()}`)
+        .sort(([a], [b]) => String(a).localeCompare(String(b)))
+        .map(([b, r]) => `${b}:${String(r || "").trim().toUpperCase()}`)
         .join("|");
-    return `${slot.subject || ""}|${batches}`;
+    const title = String(slot.subject || slot.labName || slot.name || "").trim().toUpperCase();
+    return `${title}|${batches}`;
 }
 
 function formatSlotCell(slot) {
@@ -864,7 +865,7 @@ function formatSlotCell(slot) {
                     defaultLab ||
                     ROOM_LAB_LABELS[roomKey] ||
                     "Lab";
-                return `${escapeHTML(b)}: <strong>${escapeHTML(batchLab)}</strong> (${escapeHTML(r)})`;
+                return `${escapeHTML(b)}: <strong>${escapeHTML(batchLab)}</strong> (${escapeHTML(r || "-")})`;
             }).join("<br>")
             : `<strong>${escapeHTML(defaultLab || "Lab")}</strong>`;
 
@@ -912,7 +913,6 @@ async function renderStudentTimetable(forceRefresh = false) {
         return;
     }
 
-    // Track cells already covered by a rowspan="2" lab block from the previous period
     const skipCells = new Set();
 
     const rowsHtml = PERIOD_ROWS.map((row, rowIdx) => {
@@ -933,7 +933,9 @@ async function renderStudentTimetable(forceRefresh = false) {
 
             if (currentSlot?.type === "lab" && nextRow?.type === "period") {
                 const nextSlot = schedule?.[day]?.[nextRow.start];
-                if (nextSlot && getLabSignature(currentSlot) === getLabSignature(nextSlot)) {
+                const currentSig = getLabSignature(currentSlot);
+                const nextSig = getLabSignature(nextSlot);
+                if (currentSig && currentSig === nextSig) {
                     skipCells.add(`${rowIdx + 1}:${day}`);
                     rowspanAttr = ` rowspan="2" style="vertical-align:middle;"`;
                 }
