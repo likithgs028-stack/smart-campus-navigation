@@ -340,6 +340,14 @@
                 const whenText = b.bookingDate
                     ? `${b.bookingDate}${dayLabel ? ` (${dayLabel})` : ""} • Single Date`
                     : `${(b.days || []).join(", ")} • W${(b.weeks || []).join(", W")}`;
+                const actionsHtml = b.status === "pending"
+                    ? `
+                        <div style="display:flex; gap:0.5rem;">
+                            <button class="mini-btn" onclick="reviewBooking('${escapeHtml(b._id)}', 'approved')">Accept & Apply</button>
+                            <button class="mini-btn btn-secondary" onclick="reviewBooking('${escapeHtml(b._id)}', 'rejected')">Reject</button>
+                        </div>
+                    `
+                    : "";
                 return `
                     <div class="slot-card">
                         <div>
@@ -347,10 +355,7 @@
                             (${escapeHtml(b.section || "-")} • ${escapeHtml(b.subject)} • ${escapeHtml(whenText)})
                             <span class="badge ${escapeHtml(b.status)}">${escapeHtml(b.status)}</span>
                         </div>
-                        <div style="display:flex; gap:0.5rem;">
-                            <button class="mini-btn" onclick="reviewBooking('${escapeHtml(b._id)}', 'approved')">Accept & Apply</button>
-                            <button class="mini-btn btn-secondary" onclick="reviewBooking('${escapeHtml(b._id)}', 'rejected')">Reject</button>
-                        </div>
+                        ${actionsHtml}
                     </div>
                 `;
             }).join("") : "<p>No booking requests yet.</p>";
@@ -399,7 +404,7 @@
         async function deleteSlot(startTime) {
             const res = await fetch(`${API_BASE}/admin/timetable/slot`, {
                 method: "DELETE",
-                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` },
+                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token()}` },
                 body: JSON.stringify({
                     section: document.getElementById("sec").value,
                     day: document.getElementById("day").value,
