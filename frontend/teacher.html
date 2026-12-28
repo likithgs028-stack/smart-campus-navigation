@@ -26,8 +26,6 @@
             color: #f8fafc;
             outline: none;
         }
-        .pill-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.4rem; }
-        .pill-row label { margin: 0; text-transform: none; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; }
         .status-badge { padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; }
         .pending { background: rgba(250, 204, 21, 0.2); color: #fde047; }
         .approved { background: rgba(74, 222, 128, 0.2); color: #4ade80; }
@@ -41,6 +39,48 @@
         .viewport-tabs { display: flex; gap: 0.5rem; flex-wrap: wrap; }
         .viewport-tabs .nav-btn.active { background: #0d9488; color: #fff; }
         .private-note { color: #94a3b8; font-size: 0.85rem; margin-top: 0.35rem; }
+        .timer-pill {
+            padding: 0.35rem 0.75rem;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(45, 212, 191, 0.4);
+            color: #2dd4bf;
+            font-size: 0.85rem;
+            font-weight: 700;
+        }
+        .timer-pill.warn {
+            border-color: rgba(248, 113, 113, 0.7);
+            color: #fca5a5;
+        }
+        .timetable-grid-wrap { width: 100%; overflow-x: auto; margin-top: 1rem; }
+        .lecturer-timetable { width: 100%; border-collapse: collapse; font-size: 0.84rem; min-width: 760px; }
+        .lecturer-timetable th, .lecturer-timetable td {
+            border: 1px solid rgba(255,255,255,0.14);
+            padding: 0.55rem 0.6rem;
+            text-align: left;
+            vertical-align: top;
+        }
+        .lecturer-timetable th { background: rgba(30,41,59,0.95); color: #2dd4bf; }
+        .lecturer-timetable td { background: rgba(15,23,42,0.72); color: #f8fafc; }
+        .break-row td { background: rgba(250,204,21,0.16) !important; color: #fde047 !important; font-weight: 600; text-align: center; }
+        .lunch-row td { background: rgba(56,189,248,0.16) !important; color: #bae6fd !important; font-weight: 600; text-align: center; }
+        .calendar-date-input {
+            width: 100%;
+            padding: 0.75rem 0.9rem;
+            border: 1px solid rgba(45, 212, 191, 0.35);
+            border-radius: 10px;
+            font-size: 0.95rem;
+            background-color: rgba(30, 41, 59, 0.9);
+            color: #f8fafc;
+            cursor: pointer;
+            color-scheme: dark;
+        }
+        .day-readout {
+            margin-top: 0.4rem;
+            font-size: 0.85rem;
+            color: #2dd4bf;
+            font-weight: 600;
+        }
     </style>
 </head>
 <body>
@@ -58,7 +98,7 @@
         <p id="headerSubtitle">Manage your personal class & lab timetable privately or switch to Slot Booking.</p>
     </header>
 
-    <!-- Login / Register Modal (Kept same) -->
+    <!-- Login / Register Modal -->
     <div id="authModal" class="modal-backdrop">
         <div class="auth-card">
             <h2 id="authTitle">Lecturer Login</h2>
@@ -83,15 +123,16 @@
         </div>
     </div>
 
-    <main id="lecturerWorkspace" style="display:none; width:100%; max-width:1040px;">
-        <!-- Top Session & Viewport Switcher -->
-        <section class="availability-box" style="max-width:1040px; margin-bottom:1.25rem; padding:1rem 1.25rem;">
+    <main id="lecturerWorkspace" style="display:none; width:100%; max-width:1080px;">
+        <!-- Top Session, 15-Min Auto-Logout Timer & Viewport Switcher -->
+        <section class="availability-box" style="max-width:1080px; margin-bottom:1.25rem; padding:1rem 1.25rem;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
                 <div>
                     <strong id="teacherSessionLabel" style="color:#2dd4bf; font-size:1rem;"></strong>
                     <div class="private-note">Private lecturer timetable: isolated from student timetables and not accessible to admin.</div>
                 </div>
                 <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                    <span id="sessionTimerBadge" class="timer-pill">⏱️ 15:00</span>
                     <div class="viewport-tabs">
                         <button id="tabTimetableBtn" class="nav-btn active" type="button" onclick="switchLecturerViewport('timetable')">📅 My Timetable</button>
                         <button id="tabBookingBtn" class="nav-btn" type="button" onclick="switchLecturerViewport('booking')">📌 Slot Booking</button>
@@ -101,88 +142,117 @@
             </div>
         </section>
 
-        <!-- VIEWPORT 1: Personal Lecturer Timetable (CRUD) -->
-        <section id="timetableViewport" class="availability-box" style="max-width:1040px;">
+        <!-- VIEWPORT 1: Personal Lecturer Timetable (Grid FIRST, Edit/Modify/Delete/Update BELOW) -->
+        <section id="timetableViewport" class="availability-box" style="max-width:1080px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
                 <h2 style="border:none; margin:0; padding:0;">My Class & Lab Timetable</h2>
-                <button id="clearEditBtn" type="button" class="mini-btn btn-muted" style="display:none;" onclick="resetLecturerForm()">Cancel Edit</button>
+                <span style="color:#94a3b8; font-size:0.85rem;">All periods start as Free until you add entries.</span>
             </div>
 
-            <form id="personalSlotForm" onsubmit="savePersonalSlot(event)" style="margin-top:1rem;">
-                <input type="hidden" id="editingSlotId" value="">
-                <div class="grid-2">
-                    <div>
-                        <label for="ltDay">Day</label>
-                        <select id="ltDay" required>
-                            <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
-                            <option>Thursday</option><option>Friday</option><option>Saturday</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="ltPeriod">Period / Block</label>
-                        <select id="ltPeriod" required>
-                            <option value="09:00–09:55">Period 1 (09:00–09:55)</option>
-                            <option value="09:55–10:50">Period 2 (09:55–10:50)</option>
-                            <option value="09:00–10:50">Lab Block 1–2 (09:00–10:50)</option>
-                            <option value="11:10–12:05">Period 3 (11:10–12:05)</option>
-                            <option value="12:05–13:00">Period 4 (12:05–13:00)</option>
-                            <option value="11:10–13:00">Lab Block 3–4 (11:10–13:00)</option>
-                            <option value="13:45–14:40">Period 5 (13:45–14:40)</option>
-                            <option value="14:40–15:35">Period 6 (14:40–15:35)</option>
-                            <option value="15:35–16:30">Period 7 (15:35–16:30)</option>
-                            <option value="13:45–15:35">Lab Block 5–6 (13:45–15:35)</option>
-                            <option value="14:40–16:30">Lab Block 6–7 (14:40–16:30)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="ltType">Session Type</label>
-                        <select id="ltType">
-                            <option value="Theory">Theory Class</option>
-                            <option value="Lab">Laboratory</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="ltSubject">Subject / Lab Name</label>
-                        <input type="text" id="ltSubject" placeholder="e.g. CN / CGIP Lab" required>
-                    </div>
-                    <div>
-                        <label for="ltSectionBatch">Section / Batch</label>
-                        <input type="text" id="ltSectionBatch" placeholder="e.g. 5C or C2/C3">
-                    </div>
-                    <div>
-                        <label for="ltRoom">Room / Lab Room</label>
-                        <input type="text" id="ltRoom" placeholder="e.g. C107 or C117">
-                    </div>
-                </div>
-                <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; margin-top:1rem;">
-                    <button id="savePersonalSlotBtn" type="submit" style="width:auto; padding:0.7rem 1.4rem;">Add to My Timetable</button>
-                    <span id="personalTimetableMsg" style="color:#2dd4bf; font-size:0.9rem;"></span>
-                </div>
-            </form>
-
-            <div style="overflow-x:auto; margin-top:1.5rem;">
-                <table class="booking-table">
+            <!-- 1. Full Weekly Timetable Grid First (Matches Student Timetable Style) -->
+            <div class="timetable-grid-wrap">
+                <table class="lecturer-timetable">
                     <thead>
                         <tr>
-                            <th>Day</th>
-                            <th>Time</th>
-                            <th>Type</th>
-                            <th>Subject / Lab</th>
-                            <th>Section / Batch</th>
-                            <th>Room</th>
-                            <th>Actions</th>
+                            <th>Period</th>
+                            <th>Monday</th>
+                            <th>Tuesday</th>
+                            <th>Wednesday</th>
+                            <th>Thursday</th>
+                            <th>Friday</th>
+                            <th>Saturday</th>
                         </tr>
                     </thead>
-                    <tbody id="personalTimetableBody"></tbody>
+                    <tbody id="lecturerTimetableGridBody"></tbody>
                 </table>
+            </div>
+
+            <!-- 2. Add / Edit / Modify / Delete / Update Controls Below Timetable -->
+            <div style="margin-top:2rem; padding-top:1.25rem; border-top:1px solid rgba(255,255,255,0.12);">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                    <h3 id="formActionHeading" style="margin:0;">Add / Modify Timetable Entry</h3>
+                    <button id="clearEditBtn" type="button" class="mini-btn btn-muted" style="display:none;" onclick="resetLecturerForm()">Cancel Edit</button>
+                </div>
+
+                <form id="personalSlotForm" onsubmit="savePersonalSlot(event)" style="margin-top:0.9rem;">
+                    <input type="hidden" id="editingSlotId" value="">
+                    <div class="grid-2">
+                        <div>
+                            <label for="ltDay">Day</label>
+                            <select id="ltDay" required>
+                                <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+                                <option>Thursday</option><option>Friday</option><option>Saturday</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="ltPeriod">Period / Block</label>
+                            <select id="ltPeriod" required>
+                                <option value="09:00">Period 1 (09:00–09:55)</option>
+                                <option value="09:55">Period 2 (09:55–10:50)</option>
+                                <option value="11:10">Period 3 (11:10–12:05)</option>
+                                <option value="12:05">Period 4 (12:05–13:00)</option>
+                                <option value="13:45">Period 5 (13:45–14:40)</option>
+                                <option value="14:40">Period 6 (14:40–15:35)</option>
+                                <option value="15:35">Period 7 (15:35–16:30)</option>
+                                <option value="LAB_1_2">Lab Block 1–2 (09:00–10:50)</option>
+                                <option value="LAB_3_4">Lab Block 3–4 (11:10–13:00)</option>
+                                <option value="LAB_5_6">Lab Block 5–6 (13:45–15:35)</option>
+                                <option value="LAB_6_7">Lab Block 6–7 (14:40–16:30)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="ltType">Session Type</label>
+                            <select id="ltType">
+                                <option value="Theory">Theory Class</option>
+                                <option value="Lab">Laboratory</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="ltSubject">Subject / Lab Name</label>
+                            <input type="text" id="ltSubject" placeholder="e.g. CN / CGIP Lab" required>
+                        </div>
+                        <div>
+                            <label for="ltSectionBatch">Section / Batch</label>
+                            <input type="text" id="ltSectionBatch" placeholder="e.g. 5C or C2/C3">
+                        </div>
+                        <div>
+                            <label for="ltRoom">Room / Lab Room</label>
+                            <input type="text" id="ltRoom" placeholder="e.g. C107 or C117">
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap; margin-top:1rem;">
+                        <button id="savePersonalSlotBtn" type="submit" style="width:auto; padding:0.7rem 1.4rem;">Add to My Timetable</button>
+                        <span id="personalTimetableMsg" style="color:#2dd4bf; font-size:0.9rem;"></span>
+                    </div>
+                </form>
+
+                <div style="overflow-x:auto; margin-top:1.25rem;">
+                    <table class="booking-table">
+                        <thead>
+                            <tr>
+                                <th>Day</th>
+                                <th>Time / Block</th>
+                                <th>Type</th>
+                                <th>Subject / Lab</th>
+                                <th>Section / Batch</th>
+                                <th>Room</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="personalTimetableBody"></tbody>
+                    </table>
+                </div>
             </div>
         </section>
 
-        <!-- VIEWPORT 2: Slot Booking (Separate Viewport) -->
+        <!-- VIEWPORT 2: Slot Booking (Single Date Calendar, One Booking at a Time, 15-Min Auto-Logout) -->
         <section id="bookingViewport" style="display:none;">
-            <div class="availability-box" style="max-width:1040px; margin-bottom:1.5rem;">
-                <h2 style="border:none; margin:0; padding:0;">Book a Period or Lab Slot</h2>
-                <p style="color:#94a3b8; margin-top:0.25rem;">Check live room occupancy and send booking requests for admin approval.</p>
+            <div class="availability-box" style="max-width:1080px; margin-bottom:1.5rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                    <h2 style="border:none; margin:0; padding:0;">Book a Period or Lab Slot</h2>
+                    <span style="color:#fde68a; font-size:0.85rem;">Limit: 1 active/pending booking at a time • Auto-logout in 15 mins</span>
+                </div>
+                <p style="color:#94a3b8; margin-top:0.25rem;">Select a single calendar date to fetch day & availability, then request one class or lab slot.</p>
 
                 <div class="grid-2" style="margin-top:1rem;">
                     <div>
@@ -209,11 +279,9 @@
                         <input type="text" id="subjectInput" placeholder="e.g. OS / CGIP Lab">
                     </div>
                     <div>
-                        <label for="primaryDay">Primary Day</label>
-                        <select id="primaryDay">
-                            <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
-                            <option>Thursday</option><option>Friday</option><option>Saturday</option>
-                        </select>
+                        <label for="bookingDate">Select Date (Calendar)</label>
+                        <input type="date" id="bookingDate" class="calendar-date-input" onclick="openCalendarPicker(this)">
+                        <div id="bookingDayReadout" class="day-readout">Day: Not selected</div>
                     </div>
                     <div id="theoryPeriodWrap">
                         <label for="periodStart">Period</label>
@@ -238,40 +306,22 @@
                     </div>
                 </div>
 
-                <label>Optional Extra Days</label>
-                <div class="pill-row" id="extraDaysGroup">
-                    <label><input type="checkbox" value="Monday"> Mon</label>
-                    <label><input type="checkbox" value="Tuesday"> Tue</label>
-                    <label><input type="checkbox" value="Wednesday"> Wed</label>
-                    <label><input type="checkbox" value="Thursday"> Thu</label>
-                    <label><input type="checkbox" value="Friday"> Fri</label>
-                    <label><input type="checkbox" value="Saturday"> Sat</label>
-                </div>
-
-                <label>Optional Weeks</label>
-                <div class="pill-row" id="weeksGroup">
-                    <label><input type="checkbox" value="1" checked> Week 1</label>
-                    <label><input type="checkbox" value="2"> Week 2</label>
-                    <label><input type="checkbox" value="3"> Week 3</label>
-                    <label><input type="checkbox" value="4"> Week 4</label>
-                </div>
-
                 <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-top:1.25rem;">
                     <button id="checkSlotBtn" type="button" style="flex:1; min-width:180px; background:#0284c7;">Check Free / Occupied</button>
                     <button id="submitBookingBtn" type="button" style="flex:1; min-width:180px;">Send Booking Request to Admin</button>
                 </div>
 
                 <div id="slotStatusBox" style="margin-top:1rem; padding:0.9rem; border-radius:10px; background:rgba(15,23,42,0.8); border:1px solid rgba(255,255,255,0.12);">
-                    Select details and tap <strong>Check Free / Occupied</strong> before sending a request.
+                    Select a date and details, then tap <strong>Check Free / Occupied</strong> before sending a request.
                 </div>
             </div>
 
-            <div class="availability-box" style="max-width:1040px;">
+            <div class="availability-box" style="max-width:1080px;">
                 <h2>My Booking Requests</h2>
                 <div style="overflow-x:auto;">
                     <table class="booking-table">
                         <thead>
-                            <tr><th>Room</th><th>Subject</th><th>Days</th><th>Weeks</th><th>Status</th></tr>
+                            <tr><th>Date & Day</th><th>Room</th><th>Subject</th><th>Slot</th><th>Status</th></tr>
                         </thead>
                         <tbody id="myBookingsBody"></tbody>
                     </table>
@@ -284,23 +334,126 @@
         const API_BASE = "https://smart-campus-backend-kul3.onrender.com/api";
         const TOKEN_KEY = "dr_ait_teacher_token";
         const PROFILE_KEY = "dr_ait_teacher_profile";
-        const LAB_BLOCKS = { "1-2": ["09:00","09:55"], "3-4": ["11:10","12:05"], "5-6": ["13:45","14:40"], "6-7": ["14:40","15:35"] };
-        const DAY_ORDER = { Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6 };
+        const SESSION_DURATION_MS = 15 * 60 * 1000; // 15 minutes
+
+        const DAYS_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+        const PERIOD_ROWS = [
+            { type: "period", start: "09:00", label: "P1 (09:00–09:55)" },
+            { type: "period", start: "09:55", label: "P2 (09:55–10:50)" },
+            { type: "break",  label: "Morning Break (10:50–11:10)" },
+            { type: "period", start: "11:10", label: "P3 (11:10–12:05)" },
+            { type: "period", start: "12:05", label: "P4 (12:05–13:00)" },
+            { type: "lunch",  label: "Lunch Break (13:00–13:45)" },
+            { type: "period", start: "13:45", label: "P5 (13:45–14:40)" },
+            { type: "period", start: "14:40", label: "P6 (14:40–15:35)" },
+            { type: "period", start: "15:35", label: "P7 (15:35–16:30)" }
+        ];
+        const PERIOD_LABELS = {
+            "09:00": "P1 (09:00–09:55)",
+            "09:55": "P2 (09:55–10:50)",
+            "11:10": "P3 (11:10–12:05)",
+            "12:05": "P4 (12:05–13:00)",
+            "13:45": "P5 (13:45–14:40)",
+            "14:40": "P6 (14:40–15:35)",
+            "15:35": "P7 (15:35–16:30)",
+            "LAB_1_2": "Lab Block 1–2 (09:00–10:50)",
+            "LAB_3_4": "Lab Block 3–4 (11:10–13:00)",
+            "LAB_5_6": "Lab Block 5–6 (13:45–15:35)",
+            "LAB_6_7": "Lab Block 6–7 (14:40–16:30)"
+        };
+        const LAB_BLOCKS = {
+            "1-2": ["09:00", "09:55"],
+            "3-4": ["11:10", "12:05"],
+            "5-6": ["13:45", "14:40"],
+            "6-7": ["14:40", "15:35"]
+        };
+        const LAB_BLOCK_PAIRS = {
+            LAB_1_2: ["09:00", "09:55"],
+            LAB_3_4: ["11:10", "12:05"],
+            LAB_5_6: ["13:45", "14:40"],
+            LAB_6_7: ["14:40", "15:35"]
+        };
 
         let isRegisterMode = false;
         let currentLecturer = null;
         let timetableCache = null;
         let bookingsCache = [];
+        let sessionDeadline = 0;
+        let timerInterval = null;
 
         const authModal = document.getElementById("authModal");
         const workspace = document.getElementById("lecturerWorkspace");
         const authMessage = document.getElementById("authMessage");
         const slotCategory = document.getElementById("slotCategory");
+        const bookingDateInput = document.getElementById("bookingDate");
 
         function escapeHtml(value) {
             return String(value ?? "").replace(/[&<>"']/g, ch => ({
                 "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
             }[ch]));
+        }
+
+        function openCalendarPicker(input) {
+            if (typeof input.showPicker === "function") {
+                try { input.showPicker(); } catch {}
+            }
+        }
+
+        function getDayNameFromIsoDate(isoDate) {
+            if (!isoDate) return "";
+            const parts = isoDate.split("-").map(Number);
+            if (parts.length !== 3) return "";
+            const date = new Date(parts[0], parts[1] - 1, parts[2]);
+            const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+            return names[date.getDay()] || "";
+        }
+
+        function updateBookingDateReadout() {
+            const iso = bookingDateInput.value;
+            const dayName = getDayNameFromIsoDate(iso);
+            const el = document.getElementById("bookingDayReadout");
+            if (!iso) {
+                el.textContent = "Day: Not selected";
+                return;
+            }
+            el.textContent = `Selected Date: ${iso} • Day: ${dayName}`;
+        }
+
+        bookingDateInput.addEventListener("change", updateBookingDateReadout);
+
+        // 15-Minute Session Timer + Auto Logout
+        function startSessionTimer() {
+            clearInterval(timerInterval);
+            sessionDeadline = Date.now() + SESSION_DURATION_MS;
+            updateTimerBadge();
+            timerInterval = setInterval(() => {
+                const remaining = sessionDeadline - Date.now();
+                if (remaining <= 0) {
+                    clearInterval(timerInterval);
+                    performLogout("Session expired after 15 minutes. Please log in again.");
+                    return;
+                }
+                updateTimerBadge(remaining);
+            }, 1000);
+        }
+
+        function updateTimerBadge(remaining = SESSION_DURATION_MS) {
+            const totalSec = Math.max(0, Math.floor(remaining / 1000));
+            const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+            const secs = String(totalSec % 60).padStart(2, "0");
+            const badge = document.getElementById("sessionTimerBadge");
+            badge.textContent = `⏱️ ${mins}:${secs}`;
+            badge.classList.toggle("warn", totalSec <= 120);
+        }
+
+        function performLogout(message = "") {
+            clearInterval(timerInterval);
+            localStorage.removeItem(TOKEN_KEY);
+            localStorage.removeItem(PROFILE_KEY);
+            currentLecturer = null;
+            workspace.style.display = "none";
+            authModal.classList.remove("hidden");
+            if (message) authMessage.textContent = message;
         }
 
         function personalStorageKey(username) {
@@ -330,33 +483,93 @@
             document.getElementById("tabTimetableBtn").classList.toggle("active", isTimetable);
             document.getElementById("tabBookingBtn").classList.toggle("active", !isTimetable);
             document.getElementById("headerSubtitle").textContent = isTimetable
-                ? "Your private teaching timetable (add, edit, modify, delete, update)."
-                : "Check live room occupancy and submit booking requests for admin approval.";
+                ? "Your private teaching timetable (all periods default to Free until added)."
+                : "Select one date from the calendar, check availability, and request a slot.";
             window.scrollTo({ top: 0, behavior: "smooth" });
         }
 
+        function buildPersonalScheduleMap(rows) {
+            const map = {};
+            for (const day of DAYS_ORDER) map[day] = {};
+
+            for (const item of rows) {
+                if (!map[item.day]) continue;
+                if (LAB_BLOCK_PAIRS[item.period]) {
+                    const [p1, p2] = LAB_BLOCK_PAIRS[item.period];
+                    const labEntry = { ...item, isMergedLab: true, blockKey: item.period };
+                    map[item.day][p1] = labEntry;
+                    map[item.day][p2] = labEntry;
+                } else {
+                    map[item.day][item.period] = { ...item, isMergedLab: false };
+                }
+            }
+            return map;
+        }
+
+        function renderLecturerTimetableGrid(rows) {
+            const scheduleMap = buildPersonalScheduleMap(rows);
+            const skipCells = new Set();
+
+            const rowsHtml = PERIOD_ROWS.map((row, rowIdx) => {
+                if (row.type === "break") {
+                    return `<tr class="break-row"><td>${row.label}</td><td colspan="6">Break</td></tr>`;
+                }
+                if (row.type === "lunch") {
+                    return `<tr class="lunch-row"><td>${row.label}</td><td colspan="6">Lunch Break</td></tr>`;
+                }
+
+                const nextRow = PERIOD_ROWS[rowIdx + 1];
+                const cells = DAYS_ORDER.map(day => {
+                    const skipKey = `${rowIdx}:${day}`;
+                    if (skipCells.has(skipKey)) return "";
+
+                    const slot = scheduleMap[day]?.[row.start];
+                    if (!slot) {
+                        return `<td><span style="color:#64748b;">Free</span></td>`;
+                    }
+
+                    let rowspanAttr = "";
+                    if (slot.isMergedLab && nextRow?.type === "period") {
+                        const nextSlot = scheduleMap[day]?.[nextRow.start];
+                        if (nextSlot && nextSlot.id === slot.id) {
+                            skipCells.add(`${rowIdx + 1}:${day}`);
+                            rowspanAttr = ` rowspan="2" style="vertical-align:middle;"`;
+                        }
+                    }
+
+                    const label = slot.type === "Lab"
+                        ? `<span style="color:#2dd4bf; font-weight:700;">${escapeHtml(slot.subject)}</span><br><span style="color:#cbd5e1;">${escapeHtml(slot.sectionBatch || "-")} • Room: ${escapeHtml(slot.room || "-")}</span>`
+                        : `<strong>${escapeHtml(slot.subject)}</strong><br><span style="color:#94a3b8;">Sec: ${escapeHtml(slot.sectionBatch || "-")} • Room: ${escapeHtml(slot.room || "-")}</span>`;
+
+                    return `<td${rowspanAttr}>${label}</td>`;
+                }).join("");
+
+                return `<tr><td><strong>${row.label}</strong></td>${cells}</tr>`;
+            }).join("");
+
+            document.getElementById("lecturerTimetableGridBody").innerHTML = rowsHtml;
+        }
+
         function renderPersonalTimetable() {
-            const rows = getPersonalTimetable().slice().sort((a, b) => {
-                const d = (DAY_ORDER[a.day] || 99) - (DAY_ORDER[b.day] || 99);
-                return d !== 0 ? d : String(a.period).localeCompare(String(b.period));
-            });
+            const rows = getPersonalTimetable();
+            renderLecturerTimetableGrid(rows);
 
             const tbody = document.getElementById("personalTimetableBody");
             if (!rows.length) {
-                tbody.innerHTML = `<tr><td colspan="7" style="color:#94a3b8;">No personal classes or labs added yet. Use the form above to build your schedule.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="7" style="color:#94a3b8;">No entries yet — all periods in your timetable above are Free.</td></tr>`;
                 return;
             }
 
             tbody.innerHTML = rows.map(item => `
                 <tr>
                     <td>${escapeHtml(item.day)}</td>
-                    <td>${escapeHtml(item.period)}</td>
+                    <td>${escapeHtml(PERIOD_LABELS[item.period] || item.period)}</td>
                     <td>${escapeHtml(item.type)}</td>
                     <td><strong>${escapeHtml(item.subject)}</strong></td>
                     <td>${escapeHtml(item.sectionBatch || "-")}</td>
                     <td>${escapeHtml(item.room || "-")}</td>
                     <td style="white-space:nowrap; display:flex; gap:0.35rem;">
-                        <button type="button" class="mini-btn btn-muted" onclick="editPersonalSlot('${escapeHtml(item.id)}')">Edit</button>
+                        <button type="button" class="mini-btn btn-muted" onclick="editPersonalSlot('${escapeHtml(item.id)}')">Edit / Modify</button>
                         <button type="button" class="mini-btn btn-danger" onclick="deletePersonalSlot('${escapeHtml(item.id)}')">Delete</button>
                     </td>
                 </tr>
@@ -366,6 +579,7 @@
         function resetLecturerForm() {
             document.getElementById("editingSlotId").value = "";
             document.getElementById("personalSlotForm").reset();
+            document.getElementById("formActionHeading").textContent = "Add / Modify Timetable Entry";
             document.getElementById("savePersonalSlotBtn").textContent = "Add to My Timetable";
             document.getElementById("clearEditBtn").style.display = "none";
             document.getElementById("personalTimetableMsg").textContent = "";
@@ -388,10 +602,10 @@
             if (id) {
                 const idx = rows.findIndex(r => r.id === id);
                 if (idx >= 0) rows[idx] = entry;
-                document.getElementById("personalTimetableMsg").textContent = "Timetable entry updated.";
+                document.getElementById("personalTimetableMsg").textContent = "Timetable updated.";
             } else {
                 rows.push(entry);
-                document.getElementById("personalTimetableMsg").textContent = "Timetable entry added.";
+                document.getElementById("personalTimetableMsg").textContent = "Entry added to your timetable.";
             }
 
             setPersonalTimetable(rows);
@@ -409,7 +623,8 @@
             document.getElementById("ltSubject").value = item.subject;
             document.getElementById("ltSectionBatch").value = item.sectionBatch || "";
             document.getElementById("ltRoom").value = item.room || "";
-            document.getElementById("savePersonalSlotBtn").textContent = "Update Entry";
+            document.getElementById("formActionHeading").textContent = "Modify Selected Entry";
+            document.getElementById("savePersonalSlotBtn").textContent = "Update Timetable";
             document.getElementById("clearEditBtn").style.display = "inline-block";
             document.getElementById("personalTimetableMsg").textContent = "Editing entry...";
         }
@@ -471,13 +686,7 @@
             openWorkspace(data.teacher);
         });
 
-        document.getElementById("logoutBtn").addEventListener("click", () => {
-            localStorage.removeItem(TOKEN_KEY);
-            localStorage.removeItem(PROFILE_KEY);
-            currentLecturer = null;
-            workspace.style.display = "none";
-            authModal.classList.remove("hidden");
-        });
+        document.getElementById("logoutBtn").addEventListener("click", () => performLogout());
 
         async function openWorkspace(teacherInfo) {
             currentLecturer = teacherInfo || {};
@@ -485,13 +694,14 @@
             workspace.style.display = "block";
             document.getElementById("teacherSessionLabel").textContent =
                 `Logged in as ${currentLecturer.fullName || currentLecturer.username} (@${currentLecturer.username} • ${currentLecturer.department || "CSE"})`;
+            startSessionTimer();
             renderPersonalTimetable();
             switchLecturerViewport("timetable");
             await Promise.all([loadTimetable(), loadMyBookings()]);
         }
 
         async function loadTimetable() {
-            const res = await fetch(API_BASE + "/timetable");
+            const res = await fetch(API_BASE + "/timetable?_=" + Date.now(), { cache: "no-store" });
             const data = await res.json();
             if (data.status === "success") timetableCache = data.data;
         }
@@ -499,77 +709,107 @@
         async function loadMyBookings() {
             const token = localStorage.getItem(TOKEN_KEY);
             const res = await fetch(API_BASE + "/teacher/bookings", { headers: { Authorization: "Bearer " + token } });
-            if (res.status === 401) { document.getElementById("logoutBtn").click(); return; }
+            if (res.status === 401) { performLogout("Session expired. Please log in again."); return; }
             const data = await res.json();
             bookingsCache = data.data || [];
-            document.getElementById("myBookingsBody").innerHTML = bookingsCache.map(b => `
-                <tr>
-                    <td>${escapeHtml(b.roomNumber)} (${escapeHtml(b.section || "-")})</td>
-                    <td>${escapeHtml(b.subject)}</td>
-                    <td>${escapeHtml((b.days || []).join(", "))}</td>
-                    <td>W${escapeHtml((b.weeks || []).join(", W"))}</td>
-                    <td><span class="status-badge ${escapeHtml(b.status)}">${escapeHtml(b.status)}</span></td>
-                </tr>
-            `).join("") || `<tr><td colspan="5">No requests yet.</td></tr>`;
+
+            const tbody = document.getElementById("myBookingsBody");
+            tbody.innerHTML = bookingsCache.map(b => {
+                const dateVal = b.bookingDate || (b.days && b.days[0]) || "-";
+                const dayVal = b.dayName || (b.days && b.days[0]) || "";
+                const slotText = b.slotType === "lab" ? `Lab Block ${b.labBlock || "-"}` : `Period ${b.periodStart || "-"}`;
+                return `
+                    <tr>
+                        <td>${escapeHtml(dateVal)} ${dayVal && dayVal !== dateVal ? `(${escapeHtml(dayVal)})` : ""}</td>
+                        <td>${escapeHtml(b.roomNumber)} (${escapeHtml(b.section || "-")})</td>
+                        <td>${escapeHtml(b.subject)}</td>
+                        <td>${escapeHtml(slotText)}</td>
+                        <td><span class="status-badge ${escapeHtml(b.status)}">${escapeHtml(b.status)}</span></td>
+                    </tr>
+                `;
+            }).join("") || `<tr><td colspan="5">No booking requests yet.</td></tr>`;
         }
 
         function getSelectedSlotConfig() {
             const room = document.getElementById("roomNumber").value.trim().toUpperCase();
             const isLab = slotCategory.value === "lab";
+            const bookingDate = bookingDateInput.value;
+            const dayName = getDayNameFromIsoDate(bookingDate);
             const periods = isLab ? LAB_BLOCKS[document.getElementById("labBlock").value] : [document.getElementById("periodStart").value];
-            const primaryDay = document.getElementById("primaryDay").value;
-            const extraDays = Array.from(document.querySelectorAll("#extraDaysGroup input:checked")).map(i => i.value);
-            const weeks = Array.from(document.querySelectorAll("#weeksGroup input:checked")).map(i => Number(i.value));
-            const days = Array.from(new Set([primaryDay, ...extraDays]));
-            return { room, isLab, periods, days, weeks };
+            return { room, isLab, bookingDate, dayName, periods };
+        }
+
+        function hasActiveLecturerBooking() {
+            return bookingsCache.some(b => b.status === "pending" || b.status === "approved");
         }
 
         function checkOccupancy() {
-            const { room, isLab, periods, days } = getSelectedSlotConfig();
+            const { room, isLab, bookingDate, dayName, periods } = getSelectedSlotConfig();
+            if (!bookingDate) return { conflicts: ["Please select a date from the calendar."] };
+            if (!DAYS_ORDER.includes(dayName)) return { conflicts: [`${dayName} is a non-instructional day. Select Monday–Saturday.`] };
             if (!room || !timetableCache) return { conflicts: ["Enter a room number first."] };
+
             const conflicts = [];
             const sections = timetableCache.sections || {};
 
-            for (const day of days) {
-                for (const pStart of periods) {
-                    for (const secKey of Object.keys(sections)) {
-                        const slot = sections[secKey]?.schedule?.[day]?.[pStart];
-                        if (!slot) continue;
-                        if (slot.type === "theory" && String(slot.room || "").toUpperCase() === room) {
-                            conflicts.push(`${day} ${pStart}: Sec ${secKey} (${slot.subject})`);
-                        }
-                        if (slot.type === "lab" && Object.values(slot.batches || {}).map(v => String(v).toUpperCase()).includes(room)) {
-                            conflicts.push(`${day} ${pStart}: Lab in Sec ${secKey}`);
-                        }
+            for (const pStart of periods) {
+                for (const secKey of Object.keys(sections)) {
+                    const slot = sections[secKey]?.schedule?.[dayName]?.[pStart];
+                    if (!slot) continue;
+                    if (slot.type === "theory" && String(slot.room || "").toUpperCase() === room) {
+                        conflicts.push(`${dayName} ${pStart}: Sec ${secKey} (${slot.subject})`);
                     }
-                    const activeReq = bookingsCache.find(b =>
-                        b.status !== "rejected" && b.roomNumber === room && (b.days || []).includes(day)
-                    );
-                    if (activeReq && !isLab) {
-                        conflicts.push(`${day}: Requested by @${activeReq.teacherUsername} (${activeReq.status})`);
+                    if (slot.type === "lab" && Object.values(slot.batches || {}).map(v => String(v).toUpperCase()).includes(room)) {
+                        conflicts.push(`${dayName} ${pStart}: Lab in Sec ${secKey}`);
                     }
+                }
+                const activeReq = bookingsCache.find(b =>
+                    b.status !== "rejected" &&
+                    b.roomNumber === room &&
+                    (b.bookingDate === bookingDate || (b.days || []).includes(dayName))
+                );
+                if (activeReq && !isLab) {
+                    conflicts.push(`${bookingDate} (${dayName}): Requested by @${activeReq.teacherUsername} (${activeReq.status})`);
                 }
             }
             return { conflicts };
         }
 
         document.getElementById("checkSlotBtn").addEventListener("click", () => {
+            const { bookingDate, dayName } = getSelectedSlotConfig();
             const { conflicts } = checkOccupancy();
             const box = document.getElementById("slotStatusBox");
+
+            if (hasActiveLecturerBooking()) {
+                box.innerHTML = `<strong style="color:#fde047;">LIMIT REACHED</strong><br>A lecturer can book only one class/lab at a time. Wait for your current request to be rejected or completed.`;
+                return;
+            }
+
             if (conflicts.length) {
                 box.innerHTML = `<strong style="color:#f87171;">OCCUPIED</strong><br>${escapeHtml(conflicts.join(" • "))}`;
             } else {
-                box.innerHTML = `<strong style="color:#4ade80;">FREE</strong><br>No timetable conflicts found. You can submit your request.`;
+                box.innerHTML = `<strong style="color:#4ade80;">FREE</strong><br>${escapeHtml(bookingDate)} (${escapeHtml(dayName)}) is available. You can submit your request.`;
             }
         });
 
         document.getElementById("submitBookingBtn").addEventListener("click", async () => {
             const cfg = getSelectedSlotConfig();
             const subject = document.getElementById("subjectInput").value.trim();
-            if (!cfg.room || !subject) {
-                document.getElementById("slotStatusBox").innerHTML = `<span style="color:#fde047;">Room number and subject name are required.</span>`;
+            const box = document.getElementById("slotStatusBox");
+
+            if (!cfg.bookingDate || !DAYS_ORDER.includes(cfg.dayName)) {
+                box.innerHTML = `<span style="color:#fde047;">Select a valid Monday–Saturday date from the calendar.</span>`;
                 return;
             }
+            if (!cfg.room || !subject) {
+                box.innerHTML = `<span style="color:#fde047;">Room number and subject name are required.</span>`;
+                return;
+            }
+            if (hasActiveLecturerBooking()) {
+                box.innerHTML = `<strong style="color:#f87171;">BOOKING BLOCKED</strong> — Only one class or lab booking is allowed at a time.`;
+                return;
+            }
+
             const token = localStorage.getItem(TOKEN_KEY);
             const res = await fetch(API_BASE + "/teacher/bookings", {
                 method: "POST",
@@ -583,13 +823,15 @@
                     slotType: cfg.isLab ? "lab" : "theory",
                     periodStart: document.getElementById("periodStart").value,
                     labBlock: document.getElementById("labBlock").value,
-                    primaryDay: document.getElementById("primaryDay").value,
-                    extraDays: cfg.days.filter(d => d !== document.getElementById("primaryDay").value),
-                    weeks: cfg.weeks
+                    bookingDate: cfg.bookingDate,
+                    dayName: cfg.dayName,
+                    primaryDay: cfg.dayName,
+                    extraDays: [],
+                    weeks: [1]
                 })
             });
             const data = await res.json();
-            document.getElementById("slotStatusBox").innerHTML = res.ok
+            box.innerHTML = res.ok
                 ? `<strong style="color:#4ade80;">REQUEST SENT</strong> — Waiting for admin approval.`
                 : `<strong style="color:#f87171;">ERROR</strong> — ${escapeHtml(data.message)}`;
             await loadMyBookings();
@@ -602,8 +844,7 @@
                 const profile = JSON.parse(localStorage.getItem(PROFILE_KEY) || "{}");
                 openWorkspace(profile);
             } catch {
-                localStorage.removeItem(TOKEN_KEY);
-                localStorage.removeItem(PROFILE_KEY);
+                performLogout();
             }
         })();
     </script>
