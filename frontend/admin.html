@@ -169,6 +169,12 @@
 
         function token() { return sessionStorage.getItem("aitAdminToken"); }
 
+        function escapeHtml(value) {
+            return String(value ?? "").replace(/[&<>"']/g, ch => ({
+                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+            }[ch]));
+        }
+
         function syncNavVisibility(activePanelId) {
             const isAuthedView = activePanelId === "editorPanel" || activePanelId === "lecturerPanel";
             const editorBtn = document.getElementById("timetableTabBtn");
@@ -252,10 +258,28 @@
         }
 
         async function loadTimetable() {
-            const res = await fetch(`${API_BASE}/timetable`);
+            const res = await fetch(`${API_BASE}/timetable?_=${Date.now()}`, { cache: "no-store" });
             const json = await res.json();
             timetableDoc = json.data;
+            syncSectionOptions();
             renderDaySlots();
+        }
+
+        function syncSectionOptions() {
+            const select = document.getElementById("sec");
+            const keys = Object.keys(timetableDoc?.sections || {});
+            if (!keys.length) return;
+
+            const current = select.value;
+            const baseOptions = ["A", "B", "C", "D"];
+            const allKeys = Array.from(new Set([...baseOptions, ...keys]));
+            select.innerHTML = allKeys.map(k => {
+                const label = baseOptions.includes(k) ? `Section ${k}` : k;
+                return `<option value="${escapeHtml(k)}">${escapeHtml(label)}</option>`;
+            }).join("");
+            if (current && allKeys.includes(current)) {
+                select.value = current;
+            }
         }
 
         async function loadTeachers() {
@@ -266,16 +290,16 @@
             document.getElementById("teacherList").innerHTML = rows.length ? rows.map(t => `
                 <div class="slot-card">
                     <div>
-                        <strong>@${t.username}</strong> (${t.fullName || "-"} • ${t.department || "-"})
-                        <span class="badge ${t.status}">${t.status}</span>
+                        <strong>@${escapeHtml(t.username)}</strong> (${escapeHtml(t.fullName || "-")} • ${escapeHtml(t.department || "-")})
+                        <span class="badge ${escapeHtml(t.status)}">${escapeHtml(t.status)}</span>
                     </div>
                     <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                         ${t.status === "pending" ? `
-                            <button class="mini-btn" onclick="updateTeacher('${t.username}', 'approve')">Accept</button>
-                            <button class="mini-btn btn-secondary" onclick="updateTeacher('${t.username}', 'reject')">Reject</button>
+                            <button class="mini-btn" onclick="updateTeacher('${escapeHtml(t.username)}', 'approve')">Accept</button>
+                            <button class="mini-btn btn-secondary" onclick="updateTeacher('${escapeHtml(t.username)}', 'reject')">Reject</button>
                         ` : ""}
-                        <button class="mini-btn btn-secondary" onclick="resetLecturerPassword('${t.username}')">Reset Password</button>
-                        <button class="mini-btn btn-secondary" onclick="updateTeacher('${t.username}', 'delete')">Delete</button>
+                        <button class="mini-btn btn-secondary" onclick="resetLecturerPassword('${escapeHtml(t.username)}')">Reset Password</button>
+                        <button class="mini-btn btn-secondary" onclick="updateTeacher('${escapeHtml(t.username)}', 'delete')">Delete</button>
                     </div>
                 </div>
             `).join("") : "<p>No lecturer accounts yet.</p>";
@@ -311,19 +335,25 @@
             if (res.status === 401) return logout();
             const json = await res.json();
             const rows = json.data || [];
-            document.getElementById("bookingList").innerHTML = rows.length ? rows.map(b => `
-                <div class="slot-card">
-                    <div>
-                        <strong>@${b.teacherUsername}</strong> → <strong>${b.roomNumber}</strong>
-                        (${b.section || "-"} • ${b.subject} • ${(b.days || []).join(", ")} • W${(b.weeks || []).join(", W")})
-                        <span class="badge ${b.status}">${b.status}</span>
+            document.getElementById("bookingList").innerHTML = rows.length ? rows.map(b => {
+                const dayLabel = b.dayName || (b.days || [])[0] || "";
+                const whenText = b.bookingDate
+                    ? `${b.bookingDate}${dayLabel ? ` (${dayLabel})` : ""} • Single Date`
+                    : `${(b.days || []).join(", ")} • W${(b.weeks || []).join(", W")}`;
+                return `
+                    <div class="slot-card">
+                        <div>
+                            <strong>@${escapeHtml(b.teacherUsername)}</strong> → <strong>${escapeHtml(b.roomNumber)}</strong>
+                            (${escapeHtml(b.section || "-")} • ${escapeHtml(b.subject)} • ${escapeHtml(whenText)})
+                            <span class="badge ${escapeHtml(b.status)}">${escapeHtml(b.status)}</span>
+                        </div>
+                        <div style="display:flex; gap:0.5rem;">
+                            <button class="mini-btn" onclick="reviewBooking('${escapeHtml(b._id)}', 'approved')">Accept & Apply</button>
+                            <button class="mini-btn btn-secondary" onclick="reviewBooking('${escapeHtml(b._id)}', 'rejected')">Reject</button>
+                        </div>
                     </div>
-                    <div style="display:flex; gap:0.5rem;">
-                        <button class="mini-btn" onclick="reviewBooking('${b._id}', 'approved')">Accept & Apply</button>
-                        <button class="mini-btn btn-secondary" onclick="reviewBooking('${b._id}', 'rejected')">Reject</button>
-                    </div>
-                </div>
-            `).join("") : "<p>No booking requests yet.</p>";
+                `;
+            }).join("") : "<p>No booking requests yet.</p>";
         }
 
         async function reviewBooking(id, decision) {
@@ -363,13 +393,13 @@
             const data = await res.json();
             if (res.status === 401) return logout();
             document.getElementById("editorMsg").textContent = data.message || "Saved!";
-            if (data.data) { timetableDoc = data.data; renderDaySlots(); }
+            if (data.data) { timetableDoc = data.data; syncSectionOptions(); renderDaySlots(); }
         }
 
         async function deleteSlot(startTime) {
             const res = await fetch(`${API_BASE}/admin/timetable/slot`, {
                 method: "DELETE",
-                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token()}` },
+                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` },
                 body: JSON.stringify({
                     section: document.getElementById("sec").value,
                     day: document.getElementById("day").value,
@@ -378,7 +408,7 @@
             });
             const data = await res.json();
             if (res.status === 401) return logout();
-            if (data.data) { timetableDoc = data.data; renderDaySlots(); }
+            if (data.data) { timetableDoc = data.data; syncSectionOptions(); renderDaySlots(); }
         }
 
         function renderDaySlots() {
@@ -391,12 +421,12 @@
             document.getElementById("slotList").innerHTML = entries.length ? entries.map(([time, slot]) => `
                 <div class="slot-card">
                     <div>
-                        <strong>${time}</strong> — ${slot.type.toUpperCase()}
+                        <strong>${escapeHtml(time)}</strong> — ${escapeHtml(String(slot.type || "").toUpperCase())}
                         ${slot.type === "theory"
-                            ? `(${slot.subject} @ ${slot.room})`
-                            : `(${Object.entries(slot.batches || {}).map(([b, r]) => `${b}→${r}`).join(", ")})`}
+                            ? `(${escapeHtml(slot.subject)} @ ${escapeHtml(slot.room)})`
+                            : `(${escapeHtml(Object.entries(slot.batches || {}).map(([b, r]) => `${b}→${r}`).join(", "))})`}
                     </div>
-                    <button class="mini-btn" onclick="deleteSlot('${time}')">Delete</button>
+                    <button class="mini-btn" onclick="deleteSlot('${escapeHtml(time)}')">Delete</button>
                 </div>
             `).join("") : "<p>No slots configured for this day.</p>";
         }

@@ -149,7 +149,7 @@
                 <span style="color:#94a3b8; font-size:0.85rem;">All periods start as Free until you add entries.</span>
             </div>
 
-            <!-- 1. Full Weekly Timetable Grid First (Matches Student Timetable Style) -->
+            <!-- 1. Full Weekly Timetable Grid First -->
             <div class="timetable-grid-wrap">
                 <table class="lecturer-timetable">
                     <thead>
@@ -245,14 +245,14 @@
             </div>
         </section>
 
-        <!-- VIEWPORT 2: Slot Booking (Single Date Calendar, One Booking at a Time, 15-Min Auto-Logout) -->
+        <!-- VIEWPORT 2: Slot Booking (Single Date Only, Gated Send Button, 1 Booking at a Time, 15-Min Timer) -->
         <section id="bookingViewport" style="display:none;">
             <div class="availability-box" style="max-width:1080px; margin-bottom:1.5rem;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
                     <h2 style="border:none; margin:0; padding:0;">Book a Period or Lab Slot</h2>
-                    <span style="color:#fde68a; font-size:0.85rem;">Limit: 1 active/pending booking at a time • Auto-logout in 15 mins</span>
+                    <span style="color:#fde68a; font-size:0.85rem;">Applies to selected date only • Max 1 booking at a time • Auto-logout in 15 mins</span>
                 </div>
-                <p style="color:#94a3b8; margin-top:0.25rem;">Select a single calendar date to fetch day & availability, then request one class or lab slot.</p>
+                <p style="color:#94a3b8; margin-top:0.25rem;">Select a date and slot, then tap <strong>Check Free / Occupied</strong>. The request button unlocks only when the slot is confirmed FREE.</p>
 
                 <div class="grid-2" style="margin-top:1rem;">
                     <div>
@@ -307,12 +307,12 @@
                 </div>
 
                 <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-top:1.25rem;">
-                    <button id="checkSlotBtn" type="button" style="flex:1; min-width:180px; background:#0284c7;">Check Free / Occupied</button>
-                    <button id="submitBookingBtn" type="button" style="flex:1; min-width:180px;">Send Booking Request to Admin</button>
+                    <button id="checkSlotBtn" type="button" style="flex:1; min-width:200px; background:#0284c7;">Check Free / Occupied</button>
+                    <button id="submitBookingBtn" type="button" style="flex:1; min-width:200px; display:none;">Send Booking Request to Admin</button>
                 </div>
 
                 <div id="slotStatusBox" style="margin-top:1rem; padding:0.9rem; border-radius:10px; background:rgba(15,23,42,0.8); border:1px solid rgba(255,255,255,0.12);">
-                    Select a date and details, then tap <strong>Check Free / Occupied</strong> before sending a request.
+                    Select a date and details, then tap <strong>Check Free / Occupied</strong> to verify availability.
                 </div>
             </div>
 
@@ -380,17 +380,24 @@
         let bookingsCache = [];
         let sessionDeadline = 0;
         let timerInterval = null;
+        let lastVerifiedFreeSignature = "";
 
         const authModal = document.getElementById("authModal");
         const workspace = document.getElementById("lecturerWorkspace");
         const authMessage = document.getElementById("authMessage");
         const slotCategory = document.getElementById("slotCategory");
         const bookingDateInput = document.getElementById("bookingDate");
+        const submitBookingBtn = document.getElementById("submitBookingBtn");
 
         function escapeHtml(value) {
             return String(value ?? "").replace(/[&<>"']/g, ch => ({
                 "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
             }[ch]));
+        }
+
+        function hideSubmitButton() {
+            lastVerifiedFreeSignature = "";
+            submitBookingBtn.style.display = "none";
         }
 
         function openCalendarPicker(input) {
@@ -409,6 +416,7 @@
         }
 
         function updateBookingDateReadout() {
+            hideSubmitButton();
             const iso = bookingDateInput.value;
             const dayName = getDayNameFromIsoDate(iso);
             const el = document.getElementById("bookingDayReadout");
@@ -416,10 +424,18 @@
                 el.textContent = "Day: Not selected";
                 return;
             }
-            el.textContent = `Selected Date: ${iso} • Day: ${dayName}`;
+            el.textContent = `Selected Date: ${iso} • Day: ${dayName} (applies to this date only)`;
         }
 
         bookingDateInput.addEventListener("change", updateBookingDateReadout);
+
+        // Reset verification whenever any booking input changes
+        ["slotCategory", "roomNumber", "sectionInput", "batchInput", "subjectInput", "periodStart", "labBlock"].forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.addEventListener("input", hideSubmitButton);
+            el.addEventListener("change", hideSubmitButton);
+        });
 
         // 15-Minute Session Timer + Auto Logout
         function startSessionTimer() {
@@ -451,6 +467,7 @@
             localStorage.removeItem(TOKEN_KEY);
             localStorage.removeItem(PROFILE_KEY);
             currentLecturer = null;
+            hideSubmitButton();
             workspace.style.display = "none";
             authModal.classList.remove("hidden");
             if (message) authMessage.textContent = message;
@@ -484,7 +501,7 @@
             document.getElementById("tabBookingBtn").classList.toggle("active", !isTimetable);
             document.getElementById("headerSubtitle").textContent = isTimetable
                 ? "Your private teaching timetable (all periods default to Free until added)."
-                : "Select one date from the calendar, check availability, and request a slot.";
+                : "Select one date from the calendar, verify availability, and request a single slot.";
             window.scrollTo({ top: 0, behavior: "smooth" });
         }
 
@@ -648,6 +665,7 @@
             document.getElementById("batchWrap").style.display = isLab ? "block" : "none";
             document.getElementById("labBlockWrap").style.display = isLab ? "block" : "none";
             document.getElementById("theoryPeriodWrap").style.display = isLab ? "none" : "block";
+            hideSubmitButton();
         });
 
         document.getElementById("toggleAuthModeBtn").addEventListener("click", () => {
@@ -694,6 +712,7 @@
             workspace.style.display = "block";
             document.getElementById("teacherSessionLabel").textContent =
                 `Logged in as ${currentLecturer.fullName || currentLecturer.username} (@${currentLecturer.username} • ${currentLecturer.department || "CSE"})`;
+            hideSubmitButton();
             startSessionTimer();
             renderPersonalTimetable();
             switchLecturerViewport("timetable");
@@ -732,15 +751,23 @@
 
         function getSelectedSlotConfig() {
             const room = document.getElementById("roomNumber").value.trim().toUpperCase();
+            const section = document.getElementById("sectionInput").value.trim().toUpperCase();
+            const batch = document.getElementById("batchInput").value.trim().toUpperCase();
+            const subject = document.getElementById("subjectInput").value.trim();
             const isLab = slotCategory.value === "lab";
             const bookingDate = bookingDateInput.value;
             const dayName = getDayNameFromIsoDate(bookingDate);
             const periods = isLab ? LAB_BLOCKS[document.getElementById("labBlock").value] : [document.getElementById("periodStart").value];
-            return { room, isLab, bookingDate, dayName, periods };
+            const signature = JSON.stringify({ room, section, batch, subject, isLab, bookingDate, periods });
+            return { room, section, batch, subject, isLab, bookingDate, dayName, periods, signature };
         }
 
         function hasActiveLecturerBooking() {
-            return bookingsCache.some(b => b.status === "pending" || b.status === "approved");
+            const todayIso = new Date().toISOString().slice(0, 10);
+            return bookingsCache.some(b =>
+                b.status === "pending" ||
+                (b.status === "approved" && (!b.bookingDate || b.bookingDate >= todayIso))
+            );
         }
 
         function checkOccupancy() {
@@ -751,10 +778,11 @@
 
             const conflicts = [];
             const sections = timetableCache.sections || {};
+            const dateOverrideForDay = timetableCache.dateOverrides?.[bookingDate] || {};
 
             for (const pStart of periods) {
                 for (const secKey of Object.keys(sections)) {
-                    const slot = sections[secKey]?.schedule?.[dayName]?.[pStart];
+                    const slot = dateOverrideForDay?.[secKey]?.[pStart] || sections[secKey]?.schedule?.[dayName]?.[pStart];
                     if (!slot) continue;
                     if (slot.type === "theory" && String(slot.room || "").toUpperCase() === room) {
                         conflicts.push(`${dayName} ${pStart}: Sec ${secKey} (${slot.subject})`);
@@ -766,7 +794,8 @@
                 const activeReq = bookingsCache.find(b =>
                     b.status !== "rejected" &&
                     b.roomNumber === room &&
-                    (b.bookingDate === bookingDate || (b.days || []).includes(dayName))
+                    b.bookingDate === bookingDate &&
+                    ((b.periods || []).includes(pStart) || b.periodStart === pStart)
                 );
                 if (activeReq && !isLab) {
                     conflicts.push(`${bookingDate} (${dayName}): Requested by @${activeReq.teacherUsername} (${activeReq.status})`);
@@ -775,37 +804,50 @@
             return { conflicts };
         }
 
-        document.getElementById("checkSlotBtn").addEventListener("click", () => {
-            const { bookingDate, dayName } = getSelectedSlotConfig();
+        document.getElementById("checkSlotBtn").addEventListener("click", async () => {
+            await loadTimetable();
+            const cfg = getSelectedSlotConfig();
             const { conflicts } = checkOccupancy();
             const box = document.getElementById("slotStatusBox");
 
             if (hasActiveLecturerBooking()) {
-                box.innerHTML = `<strong style="color:#fde047;">LIMIT REACHED</strong><br>A lecturer can book only one class/lab at a time. Wait for your current request to be rejected or completed.`;
+                hideSubmitButton();
+                box.innerHTML = `<strong style="color:#fde047;">LIMIT REACHED</strong><br>A lecturer can book only one class/lab at a time. Wait for your current booking to complete or be rejected.`;
                 return;
             }
 
             if (conflicts.length) {
+                hideSubmitButton();
                 box.innerHTML = `<strong style="color:#f87171;">OCCUPIED</strong><br>${escapeHtml(conflicts.join(" • "))}`;
-            } else {
-                box.innerHTML = `<strong style="color:#4ade80;">FREE</strong><br>${escapeHtml(bookingDate)} (${escapeHtml(dayName)}) is available. You can submit your request.`;
+                return;
             }
+
+            // Confirmed FREE -> unlock Send Booking Request button
+            lastVerifiedFreeSignature = cfg.signature;
+            submitBookingBtn.style.display = "inline-block";
+            box.innerHTML = `<strong style="color:#4ade80;">FREE</strong><br>${escapeHtml(cfg.bookingDate)} (${escapeHtml(cfg.dayName)}) is available for this date only. You can now send your booking request.`;
         });
 
-        document.getElementById("submitBookingBtn").addEventListener("click", async () => {
+        submitBookingBtn.addEventListener("click", async () => {
             const cfg = getSelectedSlotConfig();
-            const subject = document.getElementById("subjectInput").value.trim();
             const box = document.getElementById("slotStatusBox");
 
+            if (!lastVerifiedFreeSignature || lastVerifiedFreeSignature !== cfg.signature) {
+                hideSubmitButton();
+                box.innerHTML = `<span style="color:#fde047;">Please tap <strong>Check Free / Occupied</strong> first to verify availability.</span>`;
+                return;
+            }
             if (!cfg.bookingDate || !DAYS_ORDER.includes(cfg.dayName)) {
+                hideSubmitButton();
                 box.innerHTML = `<span style="color:#fde047;">Select a valid Monday–Saturday date from the calendar.</span>`;
                 return;
             }
-            if (!cfg.room || !subject) {
+            if (!cfg.room || !cfg.subject) {
                 box.innerHTML = `<span style="color:#fde047;">Room number and subject name are required.</span>`;
                 return;
             }
             if (hasActiveLecturerBooking()) {
+                hideSubmitButton();
                 box.innerHTML = `<strong style="color:#f87171;">BOOKING BLOCKED</strong> — Only one class or lab booking is allowed at a time.`;
                 return;
             }
@@ -817,22 +859,20 @@
                 body: JSON.stringify({
                     roomType: cfg.isLab ? "Laboratory" : "Classroom",
                     roomNumber: cfg.room,
-                    section: document.getElementById("sectionInput").value.trim().toUpperCase(),
-                    batch: document.getElementById("batchInput").value.trim().toUpperCase(),
-                    subject,
+                    section: cfg.section,
+                    batch: cfg.batch,
+                    subject: cfg.subject,
                     slotType: cfg.isLab ? "lab" : "theory",
                     periodStart: document.getElementById("periodStart").value,
                     labBlock: document.getElementById("labBlock").value,
                     bookingDate: cfg.bookingDate,
-                    dayName: cfg.dayName,
-                    primaryDay: cfg.dayName,
-                    extraDays: [],
-                    weeks: [1]
+                    dayName: cfg.dayName
                 })
             });
             const data = await res.json();
+            hideSubmitButton();
             box.innerHTML = res.ok
-                ? `<strong style="color:#4ade80;">REQUEST SENT</strong> — Waiting for admin approval.`
+                ? `<strong style="color:#4ade80;">REQUEST SENT</strong> — Booked for <strong>${escapeHtml(cfg.bookingDate)} (${escapeHtml(cfg.dayName)})</strong> only. Waiting for admin approval.`
                 : `<strong style="color:#f87171;">ERROR</strong> — ${escapeHtml(data.message)}`;
             await loadMyBookings();
         });

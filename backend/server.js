@@ -45,6 +45,14 @@ function normalizePhone(phone = "") {
     return String(phone).replace(/[^\d+]/g, "");
 }
 
+function getDayNameFromIsoDate(isoDate = "") {
+    const parts = String(isoDate).split("-").map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return "";
+    const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    return names[d.getUTCDay()] || "";
+}
+
 async function seedTimetableIfEmpty() {
     const col = db.collection("timetable_config");
     const existing = await col.findOne({ _id: "active_timetable" });
@@ -53,7 +61,7 @@ async function seedTimetableIfEmpty() {
         const fallbackPath = path.join(__dirname, "data", "timetable.json");
         const fileToRead = fs.existsSync(timetablePath) ? timetablePath : fallbackPath;
         const initialData = JSON.parse(fs.readFileSync(fileToRead, "utf8"));
-        await col.insertOne({ _id: "active_timetable", ...initialData });
+        await col.insertOne({ _id: "active_timetable", dateOverrides: {}, ...initialData });
     }
 }
 
@@ -189,7 +197,7 @@ app.post("/api/rooms", async (req, res) => {
 });
 
 // =====================================
-// TEACHER AUTH & SLOT BOOKING
+// TEACHER AUTH & SINGLE-DATE SLOT BOOKING
 // =====================================
 
 app.post("/api/teacher/register", async (req, res) => {
@@ -253,10 +261,11 @@ app.post("/api/teacher/login", async (req, res) => {
             return res.status(403).json({ status: "rejected", message: "Your login request was rejected by admin." });
         }
 
+        // 15-minute JWT lifetime aligned with frontend auto-logout timer
         const token = jwt.sign(
             { role: "teacher", id: teacher._id.toString(), username: teacher.username, department: teacher.department },
             JWT_SECRET,
-            { expiresIn: "8h" }
+            { expiresIn: "15m" }
         );
         res.json({
             status: "success",
@@ -281,40 +290,112 @@ app.post("/api/teacher/bookings", requireTeacher, async (req, res) => {
             slotType,
             periodStart,
             labBlock,
-            primaryDay,
-            extraDays = [],
-            weeks = [1]
+            bookingDate,
+            dayName
         } = req.body;
 
-        const days = Array.from(new Set([primaryDay, ...(Array.isArray(extraDays) ? extraDays : [])].filter(Boolean)));
-        const weekNums = (Array.isArray(weeks) && weeks.length ? weeks : [1])
-            .map(Number)
-            .filter(n => n >= 1 && n <= 6);
+        const cleanDate = String(bookingDate || "").trim();
+        const resolvedDay = String(dayName || getDayNameFromIsoDate(cleanDate)).trim();
+        const cleanRoom = String(roomNumber || "").trim().toUpperCase();
+        const cleanSection = String(section || "").trim().toUpperCase();
+        const cleanBatch = String(batch || "").trim().toUpperCase();
+        const cleanSubject = String(subject || "").trim();
+        const isLab = slotType === "lab";
 
-        if (!roomNumber || !subject || !days.length) {
-            return res.status(400).json({ status: "error", message: "Room, subject, and at least one day are required." });
+        if (!cleanRoom || !cleanSubject || !cleanDate || !resolvedDay || resolvedDay === "Sunday") {
+            return res.status(400).json({
+                status: "error",
+                message: "Room, subject, and a valid Monday–Saturday calendar date are required."
+            });
+        }
+
+        const bookingsCol = db.collection("slot_bookings");
+        const todayIso = new Date().toISOString().slice(0, 10);
+
+        // Enforce one active/pending booking at a time per lecturer
+        const existingActive = await bookingsCol.findOne({
+            teacherUsername: req.teacher.username,
+            $or: [
+                { status: "pending" },
+                { status: "approved", bookingDate: { $gte: todayIso } }
+            ]
+        });
+
+        if (existingActive) {
+            return res.status(409).json({
+                status: "error",
+                message: `You already have an active/pending booking (${existingActive.subject} on ${existingActive.bookingDate || (existingActive.days || []).join(", ")}). Only one class/lab booking is allowed at a time.`
+            });
+        }
+
+        const periods = isLab && LAB_BLOCKS[labBlock]
+            ? LAB_BLOCKS[labBlock]
+            : [periodStart].filter(Boolean);
+
+        // Verify room is free in both recurring schedule and date-specific overrides/bookings
+        const tt = await db.collection("timetable_config").findOne({ _id: "active_timetable" });
+        const sections = tt?.sections || {};
+        const dateOverrideForDay = tt?.dateOverrides?.[cleanDate] || {};
+
+        for (const pStart of periods) {
+            for (const secKey of Object.keys(sections)) {
+                const slot = dateOverrideForDay?.[secKey]?.[pStart] || sections[secKey]?.schedule?.[resolvedDay]?.[pStart];
+                if (!slot) continue;
+                if (slot.type === "theory" && String(slot.room || "").toUpperCase() === cleanRoom) {
+                    return res.status(409).json({
+                        status: "error",
+                        message: `Room ${cleanRoom} is occupied on ${cleanDate} (${resolvedDay}) at ${pStart} by Sec ${secKey} (${slot.subject}).`
+                    });
+                }
+                if (slot.type === "lab" && Object.values(slot.batches || {}).map(v => String(v).toUpperCase()).includes(cleanRoom)) {
+                    return res.status(409).json({
+                        status: "error",
+                        message: `Lab ${cleanRoom} is occupied on ${cleanDate} (${resolvedDay}) at ${pStart} by Sec ${secKey}.`
+                    });
+                }
+            }
+
+            const sameDateConflict = await bookingsCol.findOne({
+                status: { $ne: "rejected" },
+                roomNumber: cleanRoom,
+                bookingDate: cleanDate,
+                $or: [
+                    { periodStart: pStart },
+                    { periods: pStart }
+                ]
+            });
+
+            if (sameDateConflict) {
+                return res.status(409).json({
+                    status: "error",
+                    message: `Room ${cleanRoom} already has a ${sameDateConflict.status} booking on ${cleanDate} at ${pStart}.`
+                });
+            }
         }
 
         const doc = {
             teacherUsername: req.teacher.username,
             department: req.teacher.department,
             roomType: roomType === "Laboratory" ? "Laboratory" : "Classroom",
-            roomNumber: String(roomNumber).trim().toUpperCase(),
-            section: String(section || "").trim().toUpperCase(),
-            batch: String(batch || "").trim().toUpperCase(),
-            subject: String(subject).trim(),
-            slotType: slotType === "lab" ? "lab" : "theory",
-            periodStart: periodStart || "",
-            labBlock: labBlock || "",
-            days,
-            weeks: weekNums,
+            roomNumber: cleanRoom,
+            section: cleanSection,
+            batch: cleanBatch,
+            subject: cleanSubject,
+            slotType: isLab ? "lab" : "theory",
+            periodStart: isLab ? periods[0] : (periodStart || ""),
+            labBlock: isLab ? (labBlock || "") : "",
+            periods,
+            bookingDate: cleanDate,
+            dayName: resolvedDay,
+            days: [resolvedDay],
+            weeks: [1],
             status: "pending",
             createdAt: new Date(),
             reviewedAt: null,
             reviewedBy: null
         };
 
-        const insertRes = await db.collection("slot_bookings").insertOne(doc);
+        const insertRes = await bookingsCol.insertOne(doc);
         res.status(201).json({ status: "success", data: { _id: insertRes.insertedId, ...doc } });
     } catch (error) {
         console.error("Booking error:", error);
@@ -536,31 +617,81 @@ app.patch("/api/admin/bookings/:id", requireAdmin, async (req, res) => {
         if (decision === "approved" && req.body.applyToTimetable !== false && booking.section) {
             const ttCol = db.collection("timetable_config");
             const tt = await ttCol.findOne({ _id: "active_timetable" });
-            const sec = tt?.sections?.[booking.section];
-            if (sec) {
-                sec.schedule = sec.schedule || {};
-                const periods = booking.slotType === "lab" && LAB_BLOCKS[booking.labBlock]
-                    ? LAB_BLOCKS[booking.labBlock]
-                    : [booking.periodStart].filter(Boolean);
+            const periods = booking.slotType === "lab" && LAB_BLOCKS[booking.labBlock]
+                ? LAB_BLOCKS[booking.labBlock]
+                : [booking.periodStart].filter(Boolean);
 
-                for (const day of booking.days || []) {
-                    sec.schedule[day] = sec.schedule[day] || {};
-                    for (const pStart of periods) {
-                        if (booking.slotType === "lab") {
-                            const existing = sec.schedule[day][pStart]?.batches || {};
-                            const batches = booking.batch ? { ...existing, [booking.batch]: booking.roomNumber } : existing;
-                            sec.schedule[day][pStart] = { type: "lab", batches };
-                        } else {
-                            sec.schedule[day][pStart] = { type: "theory", subject: booking.subject, room: booking.roomNumber };
-                        }
+            if (booking.bookingDate) {
+                // Apply ONLY to the specific calendar date (does NOT modify every week's recurring schedule)
+                const dateOverrides = tt?.dateOverrides || {};
+                dateOverrides[booking.bookingDate] = dateOverrides[booking.bookingDate] || {};
+                dateOverrides[booking.bookingDate][booking.section] = dateOverrides[booking.bookingDate][booking.section] || {};
+
+                const baseDay = booking.dayName || getDayNameFromIsoDate(booking.bookingDate);
+                const baseSecSchedule = tt?.sections?.[booking.section]?.schedule?.[baseDay] || {};
+
+                for (const pStart of periods) {
+                    if (booking.slotType === "lab") {
+                        const existingBatches =
+                            dateOverrides[booking.bookingDate][booking.section][pStart]?.batches ||
+                            baseSecSchedule[pStart]?.batches ||
+                            {};
+                        const batches = booking.batch
+                            ? { ...existingBatches, [booking.batch]: booking.roomNumber }
+                            : existingBatches;
+                        const existingBatchSubjects =
+                            dateOverrides[booking.bookingDate][booking.section][pStart]?.batchSubjects ||
+                            baseSecSchedule[pStart]?.batchSubjects ||
+                            {};
+                        const batchSubjects = booking.batch && booking.subject
+                            ? { ...existingBatchSubjects, [booking.batch]: booking.subject }
+                            : existingBatchSubjects;
+
+                        dateOverrides[booking.bookingDate][booking.section][pStart] = {
+                            type: "lab",
+                            subject: booking.subject,
+                            batches,
+                            batchSubjects,
+                            bookingDate: booking.bookingDate,
+                            bookedBy: booking.teacherUsername
+                        };
+                    } else {
+                        dateOverrides[booking.bookingDate][booking.section][pStart] = {
+                            type: "theory",
+                            subject: booking.subject,
+                            room: booking.roomNumber,
+                            bookingDate: booking.bookingDate,
+                            bookedBy: booking.teacherUsername
+                        };
                     }
                 }
-                await ttCol.updateOne({ _id: "active_timetable" }, { $set: { sections: tt.sections } });
+
+                await ttCol.updateOne({ _id: "active_timetable" }, { $set: { dateOverrides } });
+            } else {
+                // Legacy recurring day fallback
+                const sec = tt?.sections?.[booking.section];
+                if (sec) {
+                    sec.schedule = sec.schedule || {};
+                    for (const day of booking.days || []) {
+                        sec.schedule[day] = sec.schedule[day] || {};
+                        for (const pStart of periods) {
+                            if (booking.slotType === "lab") {
+                                const existing = sec.schedule[day][pStart]?.batches || {};
+                                const batches = booking.batch ? { ...existing, [booking.batch]: booking.roomNumber } : existing;
+                                sec.schedule[day][pStart] = { type: "lab", batches };
+                            } else {
+                                sec.schedule[day][pStart] = { type: "theory", subject: booking.subject, room: booking.roomNumber };
+                            }
+                        }
+                    }
+                    await ttCol.updateOne({ _id: "active_timetable" }, { $set: { sections: tt.sections } });
+                }
             }
         }
 
         res.json({ status: "success", message: `Booking ${decision}.` });
     } catch (error) {
+        console.error("Review booking error:", error);
         res.status(500).json({ status: "error", message: "Unable to review booking." });
     }
 });

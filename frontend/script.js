@@ -839,6 +839,22 @@ const ROOM_LAB_LABELS = {
     C108: "CN Lab"
 };
 
+function getCurrentWeekDatesByDay() {
+    const now = new Date();
+    const dayIdx = now.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+    const mondayOffset = dayIdx === 0 ? -6 : 1 - dayIdx;
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + mondayOffset);
+    const map = {};
+    DAYS_ORDER.forEach((dayName, idx) => {
+        const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + idx);
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, "0");
+        const dd = String(d.getDate()).padStart(2, "0");
+        map[dayName] = `${yyyy}-${mm}-${dd}`;
+    });
+    return map;
+}
+
 function getLabSignature(slot) {
     if (!slot || slot.type !== "lab") return null;
     const batches = Object.entries(slot.batches || {})
@@ -846,13 +862,17 @@ function getLabSignature(slot) {
         .map(([b, r]) => `${b}:${String(r || "").trim().toUpperCase()}`)
         .join("|");
     const title = String(slot.subject || slot.labName || slot.name || "").trim().toUpperCase();
-    return `${title}|${batches}`;
+    return `${title}|${batches}|${slot.bookingDate || ""}`;
 }
 
 function formatSlotCell(slot, fallbackLabs = []) {
     if (!slot) return `<span style="color:#64748b;">Free</span>`;
+    const dateBadge = slot.bookingDate
+        ? `<br><span style="color:#fde68a; font-size:0.75rem;">📅 ${escapeHTML(slot.bookingDate)} only</span>`
+        : "";
+
     if (slot.type === "theory") {
-        return `<strong>${escapeHTML(slot.subject || "Theory")}</strong><br><span style="color:#94a3b8;">Room: ${escapeHTML(slot.room || "-")}</span>`;
+        return `<strong>${escapeHTML(slot.subject || "Theory")}</strong><br><span style="color:#94a3b8;">Room: ${escapeHTML(slot.room || "-")}</span>${dateBadge}`;
     }
     if (slot.type === "lab") {
         const defaultLab = slot.subject || slot.labName || slot.name || "";
@@ -870,7 +890,7 @@ function formatSlotCell(slot, fallbackLabs = []) {
             : `<strong>${escapeHTML(defaultLab || (fallbackLabs.length ? fallbackLabs.join(" / ") : "Lab"))}</strong>`;
 
         const headerLabel = defaultLab || "Lab";
-        return `<span style="color:#2dd4bf; font-weight:600;">${escapeHTML(headerLabel)}</span><br><span style="color:#cbd5e1;">${batchesHtml}</span>`;
+        return `<span style="color:#2dd4bf; font-weight:600;">${escapeHTML(headerLabel)}</span><br><span style="color:#cbd5e1;">${batchesHtml}</span>${dateBadge}`;
     }
     return escapeHTML(JSON.stringify(slot));
 }
@@ -905,7 +925,6 @@ function resolveSectionSchedule(branch, sem, section) {
         if (sections[key]?.schedule) return { key, schedule: sections[key].schedule };
     }
 
-    // Case-insensitive match and section-suffix fallback (e.g., "C" matching "CSE_5_C" if single match)
     const exactCI = keys.find(k => String(k).toUpperCase() === wanted);
     if (exactCI && sections[exactCI]?.schedule) {
         return { key: exactCI, schedule: sections[exactCI].schedule };
@@ -920,9 +939,24 @@ function resolveSectionSchedule(branch, sem, section) {
     return { key: section, schedule: null };
 }
 
-function buildScheduleGridData(schedule, fallbackLabs) {
+function getEffectiveSlot(schedule, section, day, periodStart, weekDates) {
+    const baseSlot = schedule?.[day]?.[periodStart] || null;
+    const isoDate = weekDates[day];
+    const dateOverrides = timetableData?.dateOverrides?.[isoDate] || {};
+    const sectionKeyUpper = String(section || "").toUpperCase();
+
+    const overrideForSection =
+        dateOverrides[section]?.[periodStart] ||
+        dateOverrides[sectionKeyUpper]?.[periodStart] ||
+        null;
+
+    return overrideForSection || baseSlot;
+}
+
+function buildScheduleGridData(schedule, section, fallbackLabs) {
     const skipCells = new Set();
     const rows = [];
+    const weekDates = getCurrentWeekDatesByDay();
 
     for (let rowIdx = 0; rowIdx < PERIOD_ROWS.length; rowIdx++) {
         const row = PERIOD_ROWS[rowIdx];
@@ -942,13 +976,11 @@ function buildScheduleGridData(schedule, fallbackLabs) {
             const cellKey = `${rowIdx}:${day}`;
             if (skipCells.has(cellKey)) continue;
 
-            const currentSlot = schedule?.[day]?.[row.start];
+            const currentSlot = getEffectiveSlot(schedule, section, day, row.start, weekDates);
             let rowspan = 1;
 
-            // Only merge across consecutive period rows that belong to the same continuous lab block
-            // (e.g. P1-P2, P3-P4, P5-P6, P6-P7) and never across breaks
             if (currentSlot?.type === "lab" && nextRow?.type === "period") {
-                const nextSlot = schedule?.[day]?.[nextRow.start];
+                const nextSlot = getEffectiveSlot(schedule, section, day, nextRow.start, weekDates);
                 const currentSig = getLabSignature(currentSlot);
                 const nextSig = getLabSignature(nextSlot);
                 const isKnownLabPair =
@@ -1003,7 +1035,7 @@ async function renderStudentTimetable(forceRefresh = false) {
     }
 
     const fallbackLabs = getSectionLabSubjects(schedule);
-    const gridRows = buildScheduleGridData(schedule, fallbackLabs);
+    const gridRows = buildScheduleGridData(schedule, section, fallbackLabs);
 
     const rowsHtml = gridRows.map(row => {
         if (row.kind === "break") {
@@ -1036,12 +1068,6 @@ async function renderStudentTimetable(forceRefresh = false) {
         </div>
     `;
 }
-
-loadStudentTimetableBtn?.addEventListener("click", () => renderStudentTimetable(true));
-refreshTimetableBtn?.addEventListener("click", () => renderStudentTimetable(true));
-studentBranch?.addEventListener("change", () => { if (studentSem?.value && studentSection?.value) renderStudentTimetable(false); });
-studentSem?.addEventListener("change", () => { if (studentBranch?.value && studentSection?.value) renderStudentTimetable(false); });
-studentSection?.addEventListener("change", () => { if (studentBranch?.value && studentSem?.value) renderStudentTimetable(false); });
 
 // =====================================
 // 13.5 LOAD CAMPUS GRAPH
