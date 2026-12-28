@@ -25,7 +25,7 @@
         <div class="nav-links">
             <a class="nav-btn" href="index.html" style="text-decoration:none; display:inline-flex; align-items:center;">← Back to Campus App</a>
             <button id="timetableTabBtn" class="nav-btn hidden active" type="button" onclick="openAdminView('editorPanel')">📅 Timetable Editor</button>
-            <button id="lecturerDetailsNavBtn" class="nav-btn hidden" type="button" onclick="openAdminView('lecturerPanel')">👩‍🏫 Lecturer Details</button>
+            <button id="lecturerDetailsNavBtn" class="nav-btn hidden" type="button" onclick="openAdminView('lecturerPanel')">👩‍🏫 Lecturer</button>
         </div>
     </nav>
 
@@ -33,7 +33,7 @@
         <!-- 1. LOGIN -->
         <section id="loginPanel" class="search-box">
             <h2>Admin Login</h2>
-            <p>Enter password to create, edit, or delete theory periods, 2-period lab blocks, lecturer requests, and slot bookings.</p>
+            <p>Enter password to create, edit, or delete theory periods, 2-period lab blocks, lecturer accounts, and slot bookings.</p>
             <label for="adminPassword">Password</label>
             <input type="password" id="adminPassword" placeholder="Enter admin password">
             <button onclick="login()">Unlock Timetable Editor</button>
@@ -63,7 +63,7 @@
         <!-- 3. TIMETABLE EDITOR -->
         <section id="editorPanel" class="availability-box hidden">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
-                <h2>Create / Modify Timetable</h2>
+                <h2>Create / Modify Student Timetable</h2>
                 <button class="mini-btn btn-secondary" onclick="logout()">Logout</button>
             </div>
 
@@ -143,10 +143,10 @@
             <div id="slotList"></div>
         </section>
 
-        <!-- 4. LECTURER DETAILS VIEW -->
+        <!-- 4. LECTURER ACCOUNTS & BOOKING REQUESTS VIEW (NO PERSONAL TIMETABLE ACCESS) -->
         <section id="lecturerPanel" class="availability-box hidden">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
-                <h2>Lecturer Details</h2>
+                <h2>Lecturer Accounts & Slot Bookings</h2>
                 <div style="display:flex; gap:0.5rem;">
                     <button class="mini-btn btn-secondary" onclick="openAdminView('editorPanel')">← Timetable Editor</button>
                     <button class="mini-btn btn-secondary" onclick="logout()">Logout</button>
@@ -154,7 +154,7 @@
             </div>
 
             <h3 style="margin-top:1.5rem;">Lecturer Login Requests & Accounts</h3>
-            <p style="color:#94a3b8; font-size:0.88rem;">Passwords are hashed and cannot be viewed; use Reset Password to issue a new one.</p>
+            <p style="color:#94a3b8; font-size:0.88rem;">Passwords are hashed and cannot be viewed; personal lecturer timetables are private to each lecturer.</p>
             <p id="lecturerActionMsg" style="margin-top:0.5rem; color:#2dd4bf;"></p>
             <div id="teacherList"></div>
 
