@@ -849,7 +849,7 @@ function getLabSignature(slot) {
     return `${title}|${batches}`;
 }
 
-function formatSlotCell(slot) {
+function formatSlotCell(slot, fallbackLabs = []) {
     if (!slot) return `<span style="color:#64748b;">Free</span>`;
     if (slot.type === "theory") {
         return `<strong>${escapeHTML(slot.subject || "Theory")}</strong><br><span style="color:#94a3b8;">Room: ${escapeHTML(slot.room || "-")}</span>`;
@@ -864,28 +864,116 @@ function formatSlotCell(slot) {
                     slot.batchSubjects?.[b] ||
                     defaultLab ||
                     ROOM_LAB_LABELS[roomKey] ||
-                    "Lab";
+                    (fallbackLabs.length ? fallbackLabs.join(" / ") : "Lab");
                 return `${escapeHTML(b)}: <strong>${escapeHTML(batchLab)}</strong> (${escapeHTML(r || "-")})`;
             }).join("<br>")
-            : `<strong>${escapeHTML(defaultLab || "Lab")}</strong>`;
+            : `<strong>${escapeHTML(defaultLab || (fallbackLabs.length ? fallbackLabs.join(" / ") : "Lab"))}</strong>`;
 
-        return `<span style="color:#2dd4bf; font-weight:600;">Lab</span><br><span style="color:#cbd5e1;">${batchesHtml}</span>`;
+        const headerLabel = defaultLab || "Lab";
+        return `<span style="color:#2dd4bf; font-weight:600;">${escapeHTML(headerLabel)}</span><br><span style="color:#cbd5e1;">${batchesHtml}</span>`;
     }
     return escapeHTML(JSON.stringify(slot));
 }
 
+function getSectionLabSubjects(schedule) {
+    const subjects = new Set();
+    if (!schedule) return [];
+    for (const day of Object.keys(schedule)) {
+        const daySlots = schedule[day] || {};
+        for (const timeKey of Object.keys(daySlots)) {
+            const slot = daySlots[timeKey];
+            if (slot?.type === "theory" && slot.subject && /lab/i.test(slot.subject)) {
+                subjects.add(slot.subject.trim());
+            }
+        }
+    }
+    return Array.from(subjects);
+}
+
 function resolveSectionSchedule(branch, sem, section) {
     const sections = timetableData?.sections || {};
+    const keys = Object.keys(sections);
+    const wanted = `${branch}_${sem}_${section}`.toUpperCase();
     const candidates = [
         `${branch}_${sem}_${section}`,
         `${branch}-${sem}-${section}`,
         `${branch}${sem}${section}`,
         section
     ];
+
     for (const key of candidates) {
         if (sections[key]?.schedule) return { key, schedule: sections[key].schedule };
     }
+
+    // Case-insensitive match and section-suffix fallback (e.g., "C" matching "CSE_5_C" if single match)
+    const exactCI = keys.find(k => String(k).toUpperCase() === wanted);
+    if (exactCI && sections[exactCI]?.schedule) {
+        return { key: exactCI, schedule: sections[exactCI].schedule };
+    }
+
+    const sectionUpper = String(section || "").toUpperCase();
+    const suffixMatches = keys.filter(k => String(k).toUpperCase().endsWith(`_${sectionUpper}`) || String(k).toUpperCase() === sectionUpper);
+    if (suffixMatches.length === 1 && sections[suffixMatches[0]]?.schedule) {
+        return { key: suffixMatches[0], schedule: sections[suffixMatches[0]].schedule };
+    }
+
     return { key: section, schedule: null };
+}
+
+function buildScheduleGridData(schedule, fallbackLabs) {
+    const skipCells = new Set();
+    const rows = [];
+
+    for (let rowIdx = 0; rowIdx < PERIOD_ROWS.length; rowIdx++) {
+        const row = PERIOD_ROWS[rowIdx];
+        if (row.type === "break") {
+            rows.push({ kind: "break", label: row.label });
+            continue;
+        }
+        if (row.type === "lunch") {
+            rows.push({ kind: "lunch", label: row.label });
+            continue;
+        }
+
+        const nextRow = PERIOD_ROWS[rowIdx + 1];
+        const cells = [];
+
+        for (const day of DAYS_ORDER) {
+            const cellKey = `${rowIdx}:${day}`;
+            if (skipCells.has(cellKey)) continue;
+
+            const currentSlot = schedule?.[day]?.[row.start];
+            let rowspan = 1;
+
+            // Only merge across consecutive period rows that belong to the same continuous lab block
+            // (e.g. P1-P2, P3-P4, P5-P6, P6-P7) and never across breaks
+            if (currentSlot?.type === "lab" && nextRow?.type === "period") {
+                const nextSlot = schedule?.[day]?.[nextRow.start];
+                const currentSig = getLabSignature(currentSlot);
+                const nextSig = getLabSignature(nextSlot);
+                const isKnownLabPair =
+                    (row.start === "09:00" && nextRow.start === "09:55") ||
+                    (row.start === "11:10" && nextRow.start === "12:05") ||
+                    (row.start === "13:45" && nextRow.start === "14:40") ||
+                    (row.start === "14:40" && nextRow.start === "15:35");
+
+                if (isKnownLabPair && currentSig && currentSig === nextSig) {
+                    skipCells.add(`${rowIdx + 1}:${day}`);
+                    rowspan = 2;
+                }
+            }
+
+            cells.push({
+                day,
+                rowspan,
+                html: formatSlotCell(currentSlot, fallbackLabs)
+            });
+        }
+
+        rows.push({ kind: "period", label: row.label, cells });
+    }
+
+    return rows;
 }
 
 async function renderStudentTimetable(forceRefresh = false) {
@@ -906,50 +994,34 @@ async function renderStudentTimetable(forceRefresh = false) {
 
     const { key, schedule } = resolveSectionSchedule(branch, sem, section);
     if (!schedule) {
+        const availableKeys = Object.keys(timetableData?.sections || {});
         studentTimetableResult.innerHTML = `
             <p>No timetable entries found yet for <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(section)}</strong> (checked key: <code>${escapeHTML(key)}</code>).</p>
-            <p style="color:#94a3b8; font-size:0.88rem;">Once admin saves slots or approves a lecturer booking for this section, it will appear here.</p>
+            <p style="color:#94a3b8; font-size:0.88rem;">Available sections in DB: ${availableKeys.length ? escapeHTML(availableKeys.join(", ")) : "none"}.</p>
         `;
         return;
     }
 
-    const skipCells = new Set();
+    const fallbackLabs = getSectionLabSubjects(schedule);
+    const gridRows = buildScheduleGridData(schedule, fallbackLabs);
 
-    const rowsHtml = PERIOD_ROWS.map((row, rowIdx) => {
-        if (row.type === "break") {
-            return `<tr class="break-row"><td>${row.label}</td><td colspan="6">Break</td></tr>`;
+    const rowsHtml = gridRows.map(row => {
+        if (row.kind === "break") {
+            return `<tr class="break-row"><td>${row.label}</td><td colspan="${DAYS_ORDER.length}">Break</td></tr>`;
         }
-        if (row.type === "lunch") {
-            return `<tr class="lunch-row"><td>${row.label}</td><td colspan="6">Lunch Break</td></tr>`;
+        if (row.kind === "lunch") {
+            return `<tr class="lunch-row"><td>${row.label}</td><td colspan="${DAYS_ORDER.length}">Lunch Break</td></tr>`;
         }
-
-        const nextRow = PERIOD_ROWS[rowIdx + 1];
-        const cells = DAYS_ORDER.map(day => {
-            const cellKey = `${rowIdx}:${day}`;
-            if (skipCells.has(cellKey)) return "";
-
-            const currentSlot = schedule?.[day]?.[row.start];
-            let rowspanAttr = "";
-
-            if (currentSlot?.type === "lab" && nextRow?.type === "period") {
-                const nextSlot = schedule?.[day]?.[nextRow.start];
-                const currentSig = getLabSignature(currentSlot);
-                const nextSig = getLabSignature(nextSlot);
-                if (currentSig && currentSig === nextSig) {
-                    skipCells.add(`${rowIdx + 1}:${day}`);
-                    rowspanAttr = ` rowspan="2" style="vertical-align:middle;"`;
-                }
-            }
-
-            return `<td${rowspanAttr}>${formatSlotCell(currentSlot)}</td>`;
+        const cellsHtml = row.cells.map(cell => {
+            const attrs = cell.rowspan > 1 ? ` rowspan="${cell.rowspan}" style="vertical-align:middle;"` : "";
+            return `<td${attrs}>${cell.html}</td>`;
         }).join("");
-
-        return `<tr><td><strong>${row.label}</strong></td>${cells}</tr>`;
+        return `<tr><td><strong>${row.label}</strong></td>${cellsHtml}</tr>`;
     }).join("");
 
     studentTimetableResult.innerHTML = `
         <p style="margin-bottom:0.5rem;">
-            Showing live timetable for <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(section)}</strong>
+            Showing live timetable for <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(section)}</strong> (${escapeHTML(key)})
         </p>
         <div class="timetable-grid-wrap">
             <table class="student-timetable">
@@ -964,6 +1036,12 @@ async function renderStudentTimetable(forceRefresh = false) {
         </div>
     `;
 }
+
+loadStudentTimetableBtn?.addEventListener("click", () => renderStudentTimetable(true));
+refreshTimetableBtn?.addEventListener("click", () => renderStudentTimetable(true));
+studentBranch?.addEventListener("change", () => { if (studentSem?.value && studentSection?.value) renderStudentTimetable(false); });
+studentSem?.addEventListener("change", () => { if (studentBranch?.value && studentSection?.value) renderStudentTimetable(false); });
+studentSection?.addEventListener("change", () => { if (studentBranch?.value && studentSem?.value) renderStudentTimetable(false); });
 
 // =====================================
 // 13.5 LOAD CAMPUS GRAPH
