@@ -834,35 +834,40 @@ const PERIOD_ROWS = [
     { type: "period", start: "15:35", label: "P7 (15:35–16:30)" }
 ];
 
-function getSectionLabSubjects(schedule) {
-    const subjects = new Set();
-    if (!schedule) return [];
-    for (const day of Object.keys(schedule)) {
-        const daySlots = schedule[day] || {};
-        for (const timeKey of Object.keys(daySlots)) {
-            const slot = daySlots[timeKey];
-            if (slot?.type === "theory" && slot.subject && /lab/i.test(slot.subject)) {
-                subjects.add(slot.subject.trim());
-            }
-        }
-    }
-    return Array.from(subjects);
+const ROOM_LAB_LABELS = {
+    C117: "CGIP Lab",
+    C108: "CN Lab"
+};
+
+function getLabSignature(slot) {
+    if (!slot || slot.type !== "lab") return null;
+    const batches = Object.entries(slot.batches || {})
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([b, r]) => `${b}:${String(r).trim().toUpperCase()}`)
+        .join("|");
+    return `${slot.subject || ""}|${batches}`;
 }
 
-function formatSlotCell(slot, fallbackLabs = []) {
+function formatSlotCell(slot) {
     if (!slot) return `<span style="color:#64748b;">Free</span>`;
     if (slot.type === "theory") {
         return `<strong>${escapeHTML(slot.subject || "Theory")}</strong><br><span style="color:#94a3b8;">Room: ${escapeHTML(slot.room || "-")}</span>`;
     }
     if (slot.type === "lab") {
-        const labTitle = slot.subject || slot.labName || slot.name || (fallbackLabs.length ? fallbackLabs.join(" / ") : "Lab");
+        const defaultLab = slot.subject || slot.labName || slot.name || "";
         const batchEntries = Object.entries(slot.batches || {});
         const batchesHtml = batchEntries.length
             ? batchEntries.map(([b, r]) => {
-                const batchLab = slot.batchSubjects?.[b] || labTitle;
+                const roomKey = String(r || "").trim().toUpperCase();
+                const batchLab =
+                    slot.batchSubjects?.[b] ||
+                    defaultLab ||
+                    ROOM_LAB_LABELS[roomKey] ||
+                    "Lab";
                 return `${escapeHTML(b)}: <strong>${escapeHTML(batchLab)}</strong> (${escapeHTML(r)})`;
             }).join("<br>")
-            : `<strong>${escapeHTML(labTitle)}</strong>`;
+            : `<strong>${escapeHTML(defaultLab || "Lab")}</strong>`;
+
         return `<span style="color:#2dd4bf; font-weight:600;">Lab</span><br><span style="color:#cbd5e1;">${batchesHtml}</span>`;
     }
     return escapeHTML(JSON.stringify(slot));
@@ -907,16 +912,36 @@ async function renderStudentTimetable(forceRefresh = false) {
         return;
     }
 
-    const fallbackLabs = getSectionLabSubjects(schedule);
+    // Track cells already covered by a rowspan="2" lab block from the previous period
+    const skipCells = new Set();
 
-    const rowsHtml = PERIOD_ROWS.map(row => {
+    const rowsHtml = PERIOD_ROWS.map((row, rowIdx) => {
         if (row.type === "break") {
             return `<tr class="break-row"><td>${row.label}</td><td colspan="6">Break</td></tr>`;
         }
         if (row.type === "lunch") {
             return `<tr class="lunch-row"><td>${row.label}</td><td colspan="6">Lunch Break</td></tr>`;
         }
-        const cells = DAYS_ORDER.map(d => `<td>${formatSlotCell(schedule?.[d]?.[row.start], fallbackLabs)}</td>`).join("");
+
+        const nextRow = PERIOD_ROWS[rowIdx + 1];
+        const cells = DAYS_ORDER.map(day => {
+            const cellKey = `${rowIdx}:${day}`;
+            if (skipCells.has(cellKey)) return "";
+
+            const currentSlot = schedule?.[day]?.[row.start];
+            let rowspanAttr = "";
+
+            if (currentSlot?.type === "lab" && nextRow?.type === "period") {
+                const nextSlot = schedule?.[day]?.[nextRow.start];
+                if (nextSlot && getLabSignature(currentSlot) === getLabSignature(nextSlot)) {
+                    skipCells.add(`${rowIdx + 1}:${day}`);
+                    rowspanAttr = ` rowspan="2" style="vertical-align:middle;"`;
+                }
+            }
+
+            return `<td${rowspanAttr}>${formatSlotCell(currentSlot)}</td>`;
+        }).join("");
+
         return `<tr><td><strong>${row.label}</strong></td>${cells}</tr>`;
     }).join("");
 
@@ -937,12 +962,6 @@ async function renderStudentTimetable(forceRefresh = false) {
         </div>
     `;
 }
-
-loadStudentTimetableBtn?.addEventListener("click", () => renderStudentTimetable(true));
-refreshTimetableBtn?.addEventListener("click", () => renderStudentTimetable(true));
-studentBranch?.addEventListener("change", () => { if (studentSem?.value && studentSection?.value) renderStudentTimetable(false); });
-studentSem?.addEventListener("change", () => { if (studentBranch?.value && studentSection?.value) renderStudentTimetable(false); });
-studentSection?.addEventListener("change", () => { if (studentBranch?.value && studentSem?.value) renderStudentTimetable(false); });
 
 // =====================================
 // 13.5 LOAD CAMPUS GRAPH
