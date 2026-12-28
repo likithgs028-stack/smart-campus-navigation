@@ -245,14 +245,14 @@
             </div>
         </section>
 
-        <!-- VIEWPORT 2: Slot Booking (Single Date Only, Semester 1-8, Gated Send Button, 1 Booking at a Time, 15-Min Timer) -->
+        <!-- VIEWPORT 2: Slot Booking (2-Week Window, Max 5 Bookings / 2 Weeks, Gated Send Button) -->
         <section id="bookingViewport" style="display:none;">
             <div class="availability-box" style="max-width:1080px; margin-bottom:1.5rem;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
                     <h2 style="border:none; margin:0; padding:0;">Book a Period or Lab Slot</h2>
-                    <span style="color:#fde68a; font-size:0.85rem;">Applies to selected date only • Max 1 booking at a time • Auto-logout in 15 mins</span>
+                    <span id="bookingQuotaBadge" style="color:#fde68a; font-size:0.85rem;">Applies to selected date only • Max 5 bookings / 2 weeks • Auto-logout in 15 mins</span>
                 </div>
-                <p style="color:#94a3b8; margin-top:0.25rem;">Select a date and slot, then tap <strong>Check Free / Occupied</strong>. The request button unlocks only when the slot is confirmed FREE.</p>
+                <p style="color:#94a3b8; margin-top:0.25rem;">Select a date within the next 2 weeks, then tap <strong>Check Free / Occupied</strong>. The request button unlocks only when the slot is confirmed FREE.</p>
 
                 <div class="grid-2" style="margin-top:1rem;">
                     <div>
@@ -293,7 +293,7 @@
                         <input type="text" id="subjectInput" placeholder="e.g. OS / CGIP Lab">
                     </div>
                     <div>
-                        <label for="bookingDate">Select Date (Calendar)</label>
+                        <label for="bookingDate">Select Date (2-Week Window)</label>
                         <input type="date" id="bookingDate" class="calendar-date-input" onclick="openCalendarPicker(this)">
                         <div id="bookingDayReadout" class="day-readout">Day: Not selected</div>
                     </div>
@@ -326,7 +326,7 @@
                 </div>
 
                 <div id="slotStatusBox" style="margin-top:1rem; padding:0.9rem; border-radius:10px; background:rgba(15,23,42,0.8); border:1px solid rgba(255,255,255,0.12);">
-                    Select a date and details, then tap <strong>Check Free / Occupied</strong> to verify availability.
+                    Select a date within the 2-week window and tap <strong>Check Free / Occupied</strong> to verify availability.
                 </div>
             </div>
 
@@ -349,6 +349,8 @@
         const TOKEN_KEY = "dr_ait_teacher_token";
         const PROFILE_KEY = "dr_ait_teacher_profile";
         const SESSION_DURATION_MS = 15 * 60 * 1000; // 15 minutes
+        const BOOKING_WINDOW_DAYS = 14; // 2 weeks (today .. today + 13 days)
+        const MAX_BOOKINGS_PER_WINDOW = 5;
 
         const DAYS_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
         const PERIOD_ROWS = [
@@ -409,12 +411,61 @@
             }[ch]));
         }
 
+        function formatLocalIsoDate(dateObj) {
+            const yyyy = dateObj.getFullYear();
+            const mm = String(dateObj.getMonth() + 1).padStart(2, "0");
+            const dd = String(dateObj.getDate()).padStart(2, "0");
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+        function getBookingWindowBounds() {
+            const now = new Date();
+            const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (BOOKING_WINDOW_DAYS - 1));
+            return { minIso: formatLocalIsoDate(start), maxIso: formatLocalIsoDate(end) };
+        }
+
+        function syncCalendarBounds() {
+            const { minIso, maxIso } = getBookingWindowBounds();
+            bookingDateInput.min = minIso;
+            bookingDateInput.max = maxIso;
+            if (bookingDateInput.value && (bookingDateInput.value < minIso || bookingDateInput.value > maxIso)) {
+                bookingDateInput.value = "";
+            }
+        }
+
+        function isDateWithinBookingWindow(isoDate) {
+            if (!isoDate) return false;
+            const { minIso, maxIso } = getBookingWindowBounds();
+            return isoDate >= minIso && isoDate <= maxIso;
+        }
+
+        function getBookingsInCurrentWindow() {
+            const { minIso, maxIso } = getBookingWindowBounds();
+            return bookingsCache.filter(b =>
+                b.status !== "rejected" &&
+                b.bookingDate &&
+                b.bookingDate >= minIso &&
+                b.bookingDate <= maxIso
+            );
+        }
+
+        function updateQuotaBadge() {
+            const { minIso, maxIso } = getBookingWindowBounds();
+            const used = getBookingsInCurrentWindow().length;
+            const badge = document.getElementById("bookingQuotaBadge");
+            if (badge) {
+                badge.textContent = `2-Week Quota: ${used}/${MAX_BOOKINGS_PER_WINDOW} (${minIso} to ${maxIso}) • Auto-logout 15m`;
+            }
+        }
+
         function hideSubmitButton() {
             lastVerifiedFreeSignature = "";
             submitBookingBtn.style.display = "none";
         }
 
         function openCalendarPicker(input) {
+            syncCalendarBounds();
             if (typeof input.showPicker === "function") {
                 try { input.showPicker(); } catch {}
             }
@@ -431,19 +482,27 @@
 
         function updateBookingDateReadout() {
             hideSubmitButton();
+            syncCalendarBounds();
+            const { minIso, maxIso } = getBookingWindowBounds();
             const iso = bookingDateInput.value;
-            const dayName = getDayNameFromIsoDate(iso);
             const el = document.getElementById("bookingDayReadout");
+
             if (!iso) {
-                el.textContent = "Day: Not selected";
+                el.textContent = `Allowed range: ${minIso} to ${maxIso} (2 weeks only)`;
                 return;
             }
+            if (!isDateWithinBookingWindow(iso)) {
+                bookingDateInput.value = "";
+                el.textContent = `Outside 2-week window. Select between ${minIso} and ${maxIso}.`;
+                return;
+            }
+            const dayName = getDayNameFromIsoDate(iso);
             el.textContent = `Selected Date: ${iso} • Day: ${dayName} (applies to this date only)`;
         }
 
         bookingDateInput.addEventListener("change", updateBookingDateReadout);
+        bookingDateInput.addEventListener("blur", updateBookingDateReadout);
 
-        // Reset verification whenever any booking input changes
         ["slotCategory", "roomNumber", "semesterSelect", "sectionInput", "batchInput", "subjectInput", "periodStart", "labBlock"].forEach(id => {
             const el = document.getElementById(id);
             if (!el) return;
@@ -451,7 +510,6 @@
             el.addEventListener("change", hideSubmitButton);
         });
 
-        // 15-Minute Session Timer + Auto Logout
         function startSessionTimer() {
             clearInterval(timerInterval);
             sessionDeadline = Date.now() + SESSION_DURATION_MS;
@@ -527,7 +585,12 @@
             document.getElementById("tabBookingBtn").classList.toggle("active", !isTimetable);
             document.getElementById("headerSubtitle").textContent = isTimetable
                 ? "Your private teaching timetable (all periods default to Free until added)."
-                : "Select one date from the calendar, verify availability, and request a single slot.";
+                : "Select one date within the 2-week window, verify availability, and request a slot.";
+            if (!isTimetable) {
+                syncCalendarBounds();
+                updateBookingDateReadout();
+                updateQuotaBadge();
+            }
             window.scrollTo({ top: 0, behavior: "smooth" });
         }
 
@@ -739,6 +802,8 @@
             document.getElementById("teacherSessionLabel").textContent =
                 `Logged in as ${currentLecturer.fullName || currentLecturer.username} (@${currentLecturer.username} • ${currentLecturer.department || "CSE"})`;
             hideSubmitButton();
+            syncCalendarBounds();
+            updateBookingDateReadout();
             startSessionTimer();
             renderPersonalTimetable();
             switchLecturerViewport("timetable");
@@ -757,6 +822,7 @@
             if (res.status === 401) { performLogout("Session expired. Please log in again."); return; }
             const data = await res.json();
             bookingsCache = data.data || [];
+            updateQuotaBadge();
 
             const tbody = document.getElementById("myBookingsBody");
             tbody.innerHTML = bookingsCache.map(b => {
@@ -791,17 +857,13 @@
             return { room, semester, section, batch, subject, isLab, bookingDate, dayName, periods, signature };
         }
 
-        function hasActiveLecturerBooking() {
-            const todayIso = new Date().toISOString().slice(0, 10);
-            return bookingsCache.some(b =>
-                b.status === "pending" ||
-                (b.status === "approved" && (!b.bookingDate || b.bookingDate >= todayIso))
-            );
-        }
-
         function checkOccupancy() {
             const { room, isLab, bookingDate, dayName, periods } = getSelectedSlotConfig();
+            const { minIso, maxIso } = getBookingWindowBounds();
             if (!bookingDate) return { conflicts: ["Please select a date from the calendar."] };
+            if (!isDateWithinBookingWindow(bookingDate)) {
+                return { conflicts: [`Booking date must be within 2 weeks (${minIso} to ${maxIso}).`] };
+            }
             if (!DAYS_ORDER.includes(dayName)) return { conflicts: [`${dayName} is a non-instructional day. Select Monday–Saturday.`] };
             if (!room || !timetableCache) return { conflicts: ["Enter a room number first."] };
 
@@ -836,12 +898,14 @@
         document.getElementById("checkSlotBtn").addEventListener("click", async () => {
             await loadTimetable();
             const cfg = getSelectedSlotConfig();
+            const { minIso, maxIso } = getBookingWindowBounds();
+            const usedInWindow = getBookingsInCurrentWindow().length;
             const { conflicts } = checkOccupancy();
             const box = document.getElementById("slotStatusBox");
 
-            if (hasActiveLecturerBooking()) {
+            if (usedInWindow >= MAX_BOOKINGS_PER_WINDOW) {
                 hideSubmitButton();
-                box.innerHTML = `<strong style="color:#fde047;">LIMIT REACHED</strong><br>A lecturer can book only one class/lab at a time. Wait for your current booking to complete or be rejected.`;
+                box.innerHTML = `<strong style="color:#fde047;">2-WEEK LIMIT REACHED</strong><br>You have used ${usedInWindow}/${MAX_BOOKINGS_PER_WINDOW} bookings for ${escapeHtml(minIso)} to ${escapeHtml(maxIso)}.`;
                 return;
             }
 
@@ -851,14 +915,15 @@
                 return;
             }
 
-            // Confirmed FREE -> unlock Send Booking Request button
             lastVerifiedFreeSignature = cfg.signature;
             submitBookingBtn.style.display = "inline-block";
-            box.innerHTML = `<strong style="color:#4ade80;">FREE</strong><br>${escapeHtml(cfg.bookingDate)} (${escapeHtml(cfg.dayName)}) is available for this date only. You can now send your booking request.`;
+            box.innerHTML = `<strong style="color:#4ade80;">FREE</strong><br>${escapeHtml(cfg.bookingDate)} (${escapeHtml(cfg.dayName)}) is available (${usedInWindow + 1}/${MAX_BOOKINGS_PER_WINDOW} in 2-week window). You can now send your booking request.`;
         });
 
         submitBookingBtn.addEventListener("click", async () => {
             const cfg = getSelectedSlotConfig();
+            const { minIso, maxIso } = getBookingWindowBounds();
+            const usedInWindow = getBookingsInCurrentWindow().length;
             const box = document.getElementById("slotStatusBox");
 
             if (!lastVerifiedFreeSignature || lastVerifiedFreeSignature !== cfg.signature) {
@@ -866,18 +931,18 @@
                 box.innerHTML = `<span style="color:#fde047;">Please tap <strong>Check Free / Occupied</strong> first to verify availability.</span>`;
                 return;
             }
-            if (!cfg.bookingDate || !DAYS_ORDER.includes(cfg.dayName)) {
+            if (!isDateWithinBookingWindow(cfg.bookingDate) || !DAYS_ORDER.includes(cfg.dayName)) {
                 hideSubmitButton();
-                box.innerHTML = `<span style="color:#fde047;">Select a valid Monday–Saturday date from the calendar.</span>`;
+                box.innerHTML = `<span style="color:#fde047;">Select a Monday–Saturday date between ${escapeHtml(minIso)} and ${escapeHtml(maxIso)}.</span>`;
                 return;
             }
             if (!cfg.room || !cfg.subject || !cfg.semester) {
                 box.innerHTML = `<span style="color:#fde047;">Room number, semester (1–8), and subject name are required.</span>`;
                 return;
             }
-            if (hasActiveLecturerBooking()) {
+            if (usedInWindow >= MAX_BOOKINGS_PER_WINDOW) {
                 hideSubmitButton();
-                box.innerHTML = `<strong style="color:#f87171;">BOOKING BLOCKED</strong> — Only one class or lab booking is allowed at a time.`;
+                box.innerHTML = `<strong style="color:#f87171;">BOOKING BLOCKED</strong> — Limit is ${MAX_BOOKINGS_PER_WINDOW} classes/labs per 2 weeks (${escapeHtml(minIso)} to ${escapeHtml(maxIso)}).`;
                 return;
             }
 
@@ -908,6 +973,8 @@
         });
 
         (function initSession() {
+            syncCalendarBounds();
+            updateBookingDateReadout();
             const savedToken = localStorage.getItem(TOKEN_KEY);
             if (!savedToken) return;
             try {

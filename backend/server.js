@@ -17,6 +17,9 @@ const JWT_SECRET = process.env.JWT_SECRET || "dr_ait_secret_2026";
 const client = new MongoClient(MONGO_URI);
 let db;
 
+const BOOKING_WINDOW_DAYS = 14; // 2 weeks (today .. today + 13 days)
+const MAX_BOOKINGS_PER_WINDOW = 5;
+
 const PERIOD_SLOTS = [
     { id: 1, start: "09:00", end: "09:55" },
     { id: 2, start: "09:55", end: "10:50" },
@@ -43,6 +46,20 @@ const TEACHER_STATUS = {
 
 function normalizePhone(phone = "") {
     return String(phone).replace(/[^\d+]/g, "");
+}
+
+function formatUtcIsoDate(dateObj) {
+    const yyyy = dateObj.getUTCFullYear();
+    const mm = String(dateObj.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(dateObj.getUTCDate()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}`;
+}
+
+function getBookingWindowBounds() {
+    const now = new Date();
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + (BOOKING_WINDOW_DAYS - 1)));
+    return { minIso: formatUtcIsoDate(start), maxIso: formatUtcIsoDate(end) };
 }
 
 function getDayNameFromIsoDate(isoDate = "") {
@@ -292,6 +309,7 @@ app.post("/api/teacher/bookings", requireTeacher, async (req, res) => {
         const {
             roomType,
             roomNumber,
+            semester,
             section,
             batch,
             subject,
@@ -305,34 +323,39 @@ app.post("/api/teacher/bookings", requireTeacher, async (req, res) => {
         const cleanDate = String(bookingDate || "").trim();
         const resolvedDay = String(dayName || getDayNameFromIsoDate(cleanDate)).trim();
         const cleanRoom = String(roomNumber || "").trim().toUpperCase();
+        const cleanSemester = String(semester || "").trim();
         const cleanSection = String(section || "").trim().toUpperCase();
         const cleanBatch = String(batch || "").trim().toUpperCase();
         const cleanSubject = String(subject || "").trim();
         const isLab = slotType === "lab";
 
+        const { minIso, maxIso } = getBookingWindowBounds();
         if (!cleanRoom || !cleanSubject || !cleanDate || !resolvedDay || resolvedDay === "Sunday") {
             return res.status(400).json({
                 status: "error",
                 message: "Room, subject, and a valid Monday–Saturday calendar date are required."
             });
         }
+        if (cleanDate < minIso || cleanDate > maxIso) {
+            return res.status(400).json({
+                status: "error",
+                message: `Booking date must be within the 2-week window (${minIso} to ${maxIso}).`
+            });
+        }
 
         const bookingsCol = db.collection("slot_bookings");
-        const todayIso = new Date().toISOString().slice(0, 10);
 
-        // Enforce one active/pending booking at a time per lecturer
-        const existingActive = await bookingsCol.findOne({
+        // Enforce max 5 bookings (pending + approved) per lecturer within the 2-week window
+        const windowCount = await bookingsCol.countDocuments({
             teacherUsername: req.teacher.username,
-            $or: [
-                { status: "pending" },
-                { status: "approved", bookingDate: { $gte: todayIso } }
-            ]
+            status: { $ne: "rejected" },
+            bookingDate: { $gte: minIso, $lte: maxIso }
         });
 
-        if (existingActive) {
+        if (windowCount >= MAX_BOOKINGS_PER_WINDOW) {
             return res.status(409).json({
                 status: "error",
-                message: `You already have an active/pending booking (${existingActive.subject} on ${existingActive.bookingDate || (existingActive.days || []).join(", ")}). Only one class/lab booking is allowed at a time.`
+                message: `Booking limit reached (${MAX_BOOKINGS_PER_WINDOW} classes/labs per 2 weeks from ${minIso} to ${maxIso}).`
             });
         }
 
@@ -386,6 +409,7 @@ app.post("/api/teacher/bookings", requireTeacher, async (req, res) => {
             department: req.teacher.department,
             roomType: roomType === "Laboratory" ? "Laboratory" : "Classroom",
             roomNumber: cleanRoom,
+            semester: cleanSemester,
             section: cleanSection,
             batch: cleanBatch,
             subject: cleanSubject,
@@ -630,7 +654,6 @@ app.patch("/api/admin/bookings/:id", requireAdmin, async (req, res) => {
                 : [booking.periodStart].filter(Boolean);
 
             if (booking.bookingDate) {
-                // Apply ONLY to the specific calendar date (does NOT modify every week's recurring schedule)
                 const dateOverrides = tt?.dateOverrides || {};
                 dateOverrides[booking.bookingDate] = dateOverrides[booking.bookingDate] || {};
                 dateOverrides[booking.bookingDate][booking.section] = dateOverrides[booking.bookingDate][booking.section] || {};
@@ -676,7 +699,6 @@ app.patch("/api/admin/bookings/:id", requireAdmin, async (req, res) => {
 
                 await ttCol.updateOne({ _id: "active_timetable" }, { $set: { dateOverrides } });
             } else {
-                // Legacy recurring day fallback
                 const sec = tt?.sections?.[booking.section];
                 if (sec) {
                     sec.schedule = sec.schedule || {};
