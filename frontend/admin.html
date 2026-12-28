@@ -13,21 +13,21 @@
         .row-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
         .btn-secondary { background: #334155 !important; box-shadow: none !important; }
         .slot-card { background: rgba(15,23,42,0.65); border: 1px solid var(--border-glass); border-radius: 12px; padding: 1rem; margin-top: 0.75rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+        .account-card.clickable { cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+        .account-card.clickable:hover { border-color: #2dd4bf; background: rgba(13, 148, 136, 0.14); }
+        .account-card.selected { border-color: #2dd4bf; box-shadow: 0 0 0 1px rgba(45, 212, 191, 0.45); }
         .mini-btn { width: auto !important; margin-top: 0 !important; padding: 0.45rem 0.85rem !important; font-size: 0.82rem !important; }
         .badge { padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; }
         .pending { background: rgba(250,204,21,0.2); color: #fde047; }
         .approved { background: rgba(74,222,128,0.2); color: #4ade80; }
         .rejected { background: rgba(248,113,113,0.2); color: #f87171; }
+        .req-tag { padding: 0.18rem 0.5rem; border-radius: 6px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; margin-right: 0.4rem; }
+        .req-tag.login { background: rgba(56,189,248,0.2); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.4); }
+        .req-tag.booking { background: rgba(45,212,191,0.2); color: #5eead4; border: 1px solid rgba(45,212,191,0.4); }
 
         .editor-header-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 1rem;
-            flex-wrap: wrap;
-            border-bottom: 1px solid var(--border-glass);
-            padding-bottom: 0.75rem;
-            margin-bottom: 0.75rem;
+            display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;
+            border-bottom: 1px solid var(--border-glass); padding-bottom: 0.75rem; margin-bottom: 0.75rem;
         }
         .editor-header-row h2 { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
         .timetable-grid-wrap { width: 100%; overflow-x: auto; margin-top: 1rem; }
@@ -36,48 +36,18 @@
         .admin-timetable tbody { display: table-row-group !important; }
         .admin-timetable tr { display: table-row !important; }
         .admin-timetable th, .admin-timetable td {
-            display: table-cell !important;
-            border: 1px solid rgba(255,255,255,0.14);
-            padding: 0.55rem 0.6rem;
-            text-align: left;
-            vertical-align: top;
+            display: table-cell !important; border: 1px solid rgba(255,255,255,0.14);
+            padding: 0.55rem 0.6rem; text-align: left; vertical-align: top;
         }
         .admin-timetable th { background: rgba(30,41,59,0.95); color: #2dd4bf; }
         .admin-timetable td { background: rgba(15,23,42,0.72); color: #f8fafc; }
-        .admin-timetable td.editable-cell { cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
-        .admin-timetable td.editable-cell:hover { border-color: #2dd4bf; background: rgba(13, 148, 136, 0.16); }
-        .admin-timetable td.selected-cell { outline: 2px solid #2dd4bf; outline-offset: -2px; background: rgba(13, 148, 136, 0.22); }
-        .admin-timetable td.override-today-cell {
-            background: rgba(45, 212, 191, 0.16) !important;
-            border: 2px solid #2dd4bf !important;
-        }
-        .override-today-badge {
-            display: inline-block;
-            margin-top: 0.25rem;
-            padding: 0.12rem 0.45rem;
-            border-radius: 999px;
-            background: #0d9488;
-            color: #ffffff;
-            font-size: 0.72rem;
-            font-weight: 700;
-        }
         .break-row td { background: rgba(250,204,21,0.16) !important; color: #fde047 !important; font-weight: 600; text-align: center; }
         .lunch-row td { background: rgba(56,189,248,0.16) !important; color: #bae6fd !important; font-weight: 600; text-align: center; }
-        .cell-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.45rem; }
-        .cell-btn {
-            border: 1px solid rgba(255,255,255,0.18);
-            background: rgba(30, 41, 59, 0.95);
-            color: #f8fafc;
-            border-radius: 6px;
-            padding: 0.2rem 0.45rem;
-            font-size: 0.72rem;
-            font-weight: 600;
-            cursor: pointer;
-            width: auto !important;
-            margin: 0 !important;
-            box-shadow: none !important;
+        .activity-item {
+            padding: 0.65rem 0.85rem; border-radius: 10px; background: rgba(15,23,42,0.6);
+            border: 1px solid rgba(255,255,255,0.1); margin-top: 0.5rem; font-size: 0.88rem;
         }
-        .cell-btn.danger { background: rgba(153, 27, 27, 0.85); border-color: rgba(248, 113, 113, 0.5); }
+        .activity-time { color: #94a3b8; font-size: 0.78rem; margin-left: 0.4rem; }
     </style>
 </head>
 <body>
@@ -87,13 +57,15 @@
             <a class="nav-btn" href="index.html" style="text-decoration:none; display:inline-flex; align-items:center;">← Back to Campus App</a>
             <button id="timetableTabBtn" class="nav-btn hidden active" type="button" onclick="openAdminView('editorPanel')">📅 Timetable Editor</button>
             <button id="lecturerDetailsNavBtn" class="nav-btn hidden" type="button" onclick="openAdminView('lecturerPanel')">👩‍🏫 Lecturer</button>
+            <button id="requestsNavBtn" class="nav-btn hidden" type="button" onclick="openAdminView('requestsPanel')">📥 Requests</button>
         </div>
     </nav>
 
     <main class="admin-wrap">
+        <!-- 1. LOGIN -->
         <section id="loginPanel" class="search-box">
             <h2>Admin Login</h2>
-            <p>Enter password to create, edit, or delete theory periods, 2-period lab blocks, lecturer accounts, and slot bookings.</p>
+            <p>Enter password to manage timetables, lecturer accounts, and requests.</p>
             <label for="adminPassword">Password</label>
             <input type="password" id="adminPassword" placeholder="Enter admin password">
             <button type="button" onclick="login()">Unlock Timetable Editor</button>
@@ -101,13 +73,12 @@
             <p id="loginMsg" style="margin-top:1rem; color:#fde68a;"></p>
         </section>
 
+        <!-- 2. RESET -->
         <section id="resetPanel" class="search-box hidden">
             <h2>Reset Password</h2>
-            <p>Only the single registered recovery number can request a reset OTP.</p>
             <label for="recoveryPhone">Registered Phone Number</label>
             <input type="tel" id="recoveryPhone" placeholder="+91XXXXXXXXXX">
             <button type="button" onclick="requestOtp()">Send OTP</button>
-
             <div id="otpStep" class="hidden">
                 <label for="otpInput">6-Digit OTP</label>
                 <input type="text" id="otpInput" placeholder="Enter OTP">
@@ -119,6 +90,7 @@
             <p id="resetMsg" style="margin-top:1rem;"></p>
         </section>
 
+        <!-- 3. TIMETABLE EDITOR -->
         <section id="editorPanel" class="availability-box hidden" style="max-width:1120px;">
             <div class="editor-header-row">
                 <h2>Timetable Editor</h2>
@@ -127,10 +99,7 @@
                     <button class="mini-btn btn-secondary" type="button" onclick="logout()">Logout</button>
                 </div>
             </div>
-            <p style="color:#94a3b8; font-size:0.9rem;">
-                Select Branch, Semester, and Section to load the student-style timetable and unlock editing controls.
-            </p>
-
+            <p style="color:#94a3b8; font-size:0.9rem;">Select Branch, Semester, and Section to load the student-style timetable and unlock editing controls.</p>
             <div class="row-2">
                 <div>
                     <label for="adminBranch">Select Engineering Branch:</label>
@@ -153,54 +122,31 @@
                     <label for="adminSem">Select Semester:</label>
                     <select id="adminSem" onchange="handleSelectionChange()">
                         <option value="">Select semester</option>
-                        <option value="1">Semester 1</option>
-                        <option value="2">Semester 2</option>
-                        <option value="3">Semester 3</option>
-                        <option value="4">Semester 4</option>
-                        <option value="5">Semester 5</option>
-                        <option value="6">Semester 6</option>
-                        <option value="7">Semester 7</option>
-                        <option value="8">Semester 8</option>
+                        <option value="1">Semester 1</option><option value="2">Semester 2</option>
+                        <option value="3">Semester 3</option><option value="4">Semester 4</option>
+                        <option value="5">Semester 5</option><option value="6">Semester 6</option>
+                        <option value="7">Semester 7</option><option value="8">Semester 8</option>
                     </select>
                 </div>
                 <div>
                     <label for="sec">Select Section (A–Z):</label>
-                    <select id="sec" onchange="handleSelectionChange()">
-                        <option value="">Select section</option>
-                    </select>
+                    <select id="sec" onchange="handleSelectionChange()"><option value="">Select section</option></select>
                 </div>
             </div>
-
-            <div id="adminTimetablePrompt" style="margin-top:1rem; color:#94a3b8; font-size:0.9rem;">
-                Select Branch, Semester, and Section to view and edit the timetable.
-            </div>
-
+            <div id="adminTimetablePrompt" style="margin-top:1rem; color:#94a3b8; font-size:0.9rem;">Select Branch, Semester, and Section to view and edit the timetable.</div>
             <div id="adminGridContainer" class="hidden">
                 <div id="adminTimetableMeta" style="margin-top:0.85rem; color:#94a3b8; font-size:0.88rem;"></div>
-
                 <div class="timetable-grid-wrap">
                     <table class="admin-timetable">
-                        <thead id="adminTimetableHead">
-                            <tr>
-                                <th>Period</th>
-                                <th>Monday</th>
-                                <th>Tuesday</th>
-                                <th>Wednesday</th>
-                                <th>Thursday</th>
-                                <th>Friday</th>
-                                <th>Saturday</th>
-                            </tr>
-                        </thead>
+                        <thead id="adminTimetableHead"></thead>
                         <tbody id="adminTimetableBody"></tbody>
                     </table>
                 </div>
-
                 <div id="adminSlotFormSection" style="margin-top:2rem; padding-top:1.25rem; border-top:1px solid rgba(255,255,255,0.14);">
                     <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
                         <h3 id="editorFormTitle" style="margin:0;">Add / Edit / Modify Timetable Slot</h3>
                         <button class="mini-btn btn-secondary" type="button" onclick="clearEditorForm()">Clear Form</button>
                     </div>
-
                     <div class="row-2" style="margin-top:0.75rem;">
                         <div>
                             <label for="day">Day</label>
@@ -217,7 +163,6 @@
                             </select>
                         </div>
                     </div>
-
                     <div id="theoryInputs" class="row-2">
                         <div>
                             <label for="periodStart">Period</label>
@@ -231,16 +176,9 @@
                                 <option value="15:35">Period 7 (15:35 - 16:30)</option>
                             </select>
                         </div>
-                        <div>
-                            <label for="subject">Subject</label>
-                            <input type="text" id="subject" placeholder="e.g. CN, CGIP, RMIPR">
-                        </div>
-                        <div>
-                            <label for="theoryRoom">Classroom</label>
-                            <input type="text" id="theoryRoom" placeholder="e.g. C326">
-                        </div>
+                        <div><label for="subject">Subject</label><input type="text" id="subject" placeholder="e.g. CN, CGIP, RMIPR"></div>
+                        <div><label for="theoryRoom">Classroom</label><input type="text" id="theoryRoom" placeholder="e.g. C326"></div>
                     </div>
-
                     <div id="labInputs" class="hidden">
                         <div class="row-2">
                             <div>
@@ -254,38 +192,75 @@
                             </div>
                         </div>
                         <div class="row-2">
-                            <div><label>Batch 1 Code (e.g. C1)</label><input type="text" id="b1Code" placeholder="C1"></div>
+                            <div><label>Batch 1 Code</label><input type="text" id="b1Code" placeholder="C1"></div>
                             <div><label>Batch 1 Lab Room</label><input type="text" id="b1Room" placeholder="C117"></div>
-                            <div><label>Batch 2 Code (e.g. C2)</label><input type="text" id="b2Code" placeholder="C2"></div>
+                            <div><label>Batch 2 Code</label><input type="text" id="b2Code" placeholder="C2"></div>
                             <div><label>Batch 2 Lab Room</label><input type="text" id="b2Room" placeholder="C108"></div>
                         </div>
                     </div>
-
                     <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-top:1rem;">
                         <button style="flex:1; min-width:220px; margin-top:0;" type="button" onclick="saveSlot()">Save / Update Timetable</button>
-                        <button id="deleteSelectedSlotBtn" class="btn-secondary" style="width:auto; min-width:170px; margin-top:0; background:#991b1b !important;" type="button" onclick="deleteSelectedSlot()">Delete Selected Slot</button>
+                        <button class="btn-secondary" style="width:auto; min-width:170px; margin-top:0; background:#991b1b !important;" type="button" onclick="deleteSelectedSlot()">Delete Selected Slot</button>
                     </div>
                     <p id="editorMsg" style="margin-top:0.75rem; color:#2dd4bf;"></p>
                 </div>
             </div>
         </section>
 
+        <!-- 4. LECTURER ACCOUNTS ONLY (CLICK ACCOUNT TO VIEW TIMETABLE & ACTIVITIES) -->
         <section id="lecturerPanel" class="availability-box hidden" style="max-width:1120px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
-                <h2>Lecturer Accounts & Slot Bookings</h2>
+            <div class="editor-header-row">
+                <h2>Lecturer Accounts</h2>
                 <div style="display:flex; gap:0.5rem;">
-                    <button class="mini-btn btn-secondary" onclick="openAdminView('editorPanel')">← Timetable Editor</button>
-                    <button class="mini-btn btn-secondary" onclick="logout()">Logout</button>
+                    <button class="mini-btn btn-secondary" type="button" onclick="openAdminView('requestsPanel')">📥 Requests</button>
+                    <button class="mini-btn btn-secondary" type="button" onclick="logout()">Logout</button>
                 </div>
             </div>
-
-            <h3 style="margin-top:1.5rem;">Lecturer Login Requests & Accounts</h3>
-            <p style="color:#94a3b8; font-size:0.88rem;">Passwords are hashed and cannot be viewed; personal lecturer timetables are private to each lecturer.</p>
+            <p style="color:#94a3b8; font-size:0.88rem;">Click any lecturer account below to inspect their timetable and full activity history. Passwords are hashed and cannot be viewed.</p>
             <p id="lecturerActionMsg" style="margin-top:0.5rem; color:#2dd4bf;"></p>
             <div id="teacherList"></div>
 
-            <h3 style="margin-top:2rem;">Slot Booking Requests</h3>
-            <div id="bookingList"></div>
+            <div id="lecturerInspector" class="hidden" style="margin-top:2rem; padding-top:1.5rem; border-top:1px solid rgba(255,255,255,0.14);">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+                    <h3 id="inspectorTitle" style="margin:0; color:#2dd4bf;">Lecturer Timetable & Activity</h3>
+                    <button class="mini-btn btn-secondary" type="button" onclick="closeInspector()">Close</button>
+                </div>
+
+                <h4 style="margin-top:1.15rem;">Lecturer Timetable</h4>
+                <div class="timetable-grid-wrap">
+                    <table class="admin-timetable">
+                        <thead>
+                            <tr>
+                                <th>Period</th><th>Monday</th><th>Tuesday</th><th>Wednesday</th>
+                                <th>Thursday</th><th>Friday</th><th>Saturday</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inspectorTimetableBody"></tbody>
+                    </table>
+                </div>
+
+                <h4 style="margin-top:1.5rem;">Changes, Modifications, Bookings & Activities</h4>
+                <div id="inspectorActivityList"></div>
+            </div>
+        </section>
+
+        <!-- 5. REQUESTS (LOGIN REQUESTS + SLOT BOOKING REQUESTS) -->
+        <section id="requestsPanel" class="availability-box hidden" style="max-width:1120px;">
+            <div class="editor-header-row">
+                <h2>Requests</h2>
+                <div style="display:flex; gap:0.5rem;">
+                    <button class="mini-btn btn-secondary" type="button" onclick="openAdminView('lecturerPanel')">👩‍🏫 Lecturer Accounts</button>
+                    <button class="mini-btn btn-secondary" type="button" onclick="logout()">Logout</button>
+                </div>
+            </div>
+
+            <h3 style="margin-top:1rem;">🔐 Login Requests</h3>
+            <p style="color:#94a3b8; font-size:0.86rem;">Lecturer account registration & login approval requests.</p>
+            <div id="loginRequestsList"></div>
+
+            <h3 style="margin-top:2rem;">📌 Slot Booking Requests</h3>
+            <p style="color:#94a3b8; font-size:0.86rem;">Classroom and lab date-specific booking requests from lecturers.</p>
+            <div id="bookingRequestsList"></div>
         </section>
     </main>
 
@@ -303,19 +278,13 @@
             { type: "period", start: "14:40", label: "P6 (14:40–15:35)" },
             { type: "period", start: "15:35", label: "P7 (15:35–16:30)" }
         ];
-        const LAB_PAIR_TO_BLOCK = {
-            "09:00|09:55": "1-2",
-            "11:10|12:05": "3-4",
-            "13:45|14:40": "5-6",
-            "14:40|15:35": "6-7"
-        };
-        const ROOM_LAB_LABELS = {
-            C117: "CGIP Lab",
-            C108: "CN Lab"
-        };
+        const LAB_PAIR_TO_BLOCK = { "09:00|09:55": "1-2", "11:10|12:05": "3-4", "13:45|14:40": "5-6", "14:40|15:35": "6-7" };
+        const LAB_BLOCK_PAIRS = { LAB_1_2: ["09:00", "09:55"], LAB_3_4: ["11:10", "12:05"], LAB_5_6: ["13:45", "14:40"], LAB_6_7: ["14:40", "15:35"] };
+        const ROOM_LAB_LABELS = { C117: "CGIP Lab", C108: "CN Lab" };
 
         let timetableDoc = null;
         let selectedCell = null;
+        let selectedLecturerUsername = "";
         let loadPromise = null;
 
         (function initSectionDropdown() {
@@ -330,53 +299,35 @@
         })();
 
         function token() { return sessionStorage.getItem("aitAdminToken"); }
-
-        function escapeHtml(value) {
-            return String(value ?? "").replace(/[&<>"']/g, ch => ({
-                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-            }[ch]));
-        }
+        function escapeHtml(v) { return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
         const escapeHTML = escapeHtml;
 
-        function formatLocalIsoDate(dateObj) {
-            const yyyy = dateObj.getFullYear();
-            const mm = String(dateObj.getMonth() + 1).padStart(2, "0");
-            const dd = String(dateObj.getDate()).padStart(2, "0");
-            return `${yyyy}-${mm}-${dd}`;
+        function formatLocalIsoDate(d) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
         }
-
-        function getTodayIsoDate() {
-            return formatLocalIsoDate(new Date());
-        }
-
+        function getTodayIsoDate() { return formatLocalIsoDate(new Date()); }
         function getCurrentWeekDatesByDay() {
             const now = new Date();
             const dayIdx = now.getDay();
-            const mondayOffset = dayIdx === 0 ? -6 : 1 - dayIdx;
-            const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + mondayOffset);
-            const map = {};
-            DAYS_ORDER.forEach((dayName, idx) => {
-                const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + idx);
-                map[dayName] = formatLocalIsoDate(d);
-            });
-            return map;
+            const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (dayIdx === 0 ? -6 : 1 - dayIdx));
+            const out = {};
+            DAYS_ORDER.forEach((day, i) => { out[day] = formatLocalIsoDate(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)); });
+            return out;
         }
 
         function syncNavVisibility(activePanelId) {
-            const isAuthedView = activePanelId === "editorPanel" || activePanelId === "lecturerPanel";
+            const isAuthed = ["editorPanel", "lecturerPanel", "requestsPanel"].includes(activePanelId);
             const editorBtn = document.getElementById("timetableTabBtn");
-            const lecturerBtn = document.getElementById("lecturerDetailsNavBtn");
-
-            editorBtn.classList.toggle("hidden", !isAuthedView);
-            lecturerBtn.classList.toggle("hidden", !isAuthedView);
+            const lecBtn = document.getElementById("lecturerDetailsNavBtn");
+            const reqBtn = document.getElementById("requestsNavBtn");
+            [editorBtn, lecBtn, reqBtn].forEach(b => b.classList.toggle("hidden", !isAuthed));
             editorBtn.classList.toggle("active", activePanelId === "editorPanel");
-            lecturerBtn.classList.toggle("active", activePanelId === "lecturerPanel");
+            lecBtn.classList.toggle("active", activePanelId === "lecturerPanel");
+            reqBtn.classList.toggle("active", activePanelId === "requestsPanel");
         }
 
         function togglePanels(id) {
-            ["loginPanel", "resetPanel", "editorPanel", "lecturerPanel"].forEach(p => {
-                document.getElementById(p).classList.add("hidden");
-            });
+            ["loginPanel", "resetPanel", "editorPanel", "lecturerPanel", "requestsPanel"].forEach(p => document.getElementById(p).classList.add("hidden"));
             document.getElementById(id).classList.remove("hidden");
             syncNavVisibility(id);
             window.scrollTo({ top: 0, behavior: "smooth" });
@@ -385,11 +336,9 @@
         async function openAdminView(panelId) {
             if (!token()) return;
             togglePanels(panelId);
-            if (panelId === "lecturerPanel") {
-                await Promise.all([loadTeachers(), loadBookings()]);
-            } else if (panelId === "editorPanel") {
-                await loadTimetable(false);
-            }
+            if (panelId === "lecturerPanel") await loadTeachers();
+            else if (panelId === "requestsPanel") await Promise.all([loadTeachers(), loadBookings()]);
+            else if (panelId === "editorPanel") await loadTimetable(false);
         }
 
         function toggleSlotInputs() {
@@ -400,21 +349,17 @@
 
         async function login() {
             const password = document.getElementById("adminPassword").value;
-            const res = await fetch(`${API_BASE}/admin/login`, {
-                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password })
-            });
+            const res = await fetch(`${API_BASE}/admin/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
             const data = await res.json();
             if (!res.ok) return (document.getElementById("loginMsg").textContent = data.message);
             sessionStorage.setItem("aitAdminToken", data.token);
             togglePanels("editorPanel");
-            await loadAllAdminData();
+            await Promise.all([loadTimetable(false), loadTeachers(), loadBookings()]);
         }
 
         async function requestOtp() {
             const phone = document.getElementById("recoveryPhone").value;
-            const res = await fetch(`${API_BASE}/admin/request-reset`, {
-                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone })
-            });
+            const res = await fetch(`${API_BASE}/admin/request-reset`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone }) });
             const data = await res.json();
             document.getElementById("resetMsg").textContent = data.message;
             if (res.ok) document.getElementById("otpStep").classList.remove("hidden");
@@ -424,10 +369,7 @@
             const phone = document.getElementById("recoveryPhone").value;
             const otp = document.getElementById("otpInput").value;
             const newPassword = document.getElementById("newPassword").value;
-            const res = await fetch(`${API_BASE}/admin/reset-password`, {
-                method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ phone, otp, newPassword })
-            });
+            const res = await fetch(`${API_BASE}/admin/reset-password`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone, otp, newPassword }) });
             const data = await res.json();
             document.getElementById("resetMsg").textContent = data.message;
             if (res.ok) setTimeout(() => togglePanels("loginPanel"), 1000);
@@ -439,45 +381,28 @@
             location.reload();
         }
 
-        async function loadAllAdminData() {
-            await Promise.all([loadTimetable(false), loadTeachers(), loadBookings()]);
-        }
-
         async function loadTimetable(showFeedback = false) {
             if (loadPromise && !showFeedback) return loadPromise;
-
             loadPromise = (async () => {
                 try {
                     const res = await fetch(`${API_BASE}/timetable?_=${Date.now()}`, { cache: "no-store" });
                     const json = await res.json().catch(() => ({}));
-                    if (!res.ok || json.status !== "success" || !json.data) {
-                        throw new Error(json.message || `HTTP ${res.status}`);
-                    }
+                    if (!res.ok || json.status !== "success" || !json.data) throw new Error(json.message || `HTTP ${res.status}`);
                     timetableDoc = json.data;
                     renderAdminTimetable();
-                    if (showFeedback) {
-                        document.getElementById("editorMsg").textContent = "Live timetable refreshed from server.";
-                    }
+                    if (showFeedback) document.getElementById("editorMsg").textContent = "Live timetable refreshed from server.";
                 } catch (err) {
-                    const msg = err.message || "Unable to fetch timetable";
                     document.getElementById("adminTimetablePrompt").classList.remove("hidden");
-                    document.getElementById("adminTimetablePrompt").innerHTML =
-                        `<span style="color:#f87171;">Failed to load timetable (${escapeHtml(msg)}). Click <strong>Refresh Live Data</strong>.</span>`;
-                } finally {
-                    loadPromise = null;
-                }
+                    document.getElementById("adminTimetablePrompt").innerHTML = `<span style="color:#f87171;">Failed to load timetable (${escapeHtml(err.message)}).</span>`;
+                } finally { loadPromise = null; }
             })();
-
             return loadPromise;
         }
 
-        function extractScheduleObj(sectionRecord) {
-            if (!sectionRecord || typeof sectionRecord !== "object") return null;
-            if (sectionRecord.schedule && typeof sectionRecord.schedule === "object") {
-                return sectionRecord.schedule;
-            }
-            const hasDayKeys = DAYS_ORDER.some(d => sectionRecord[d] && typeof sectionRecord[d] === "object");
-            return hasDayKeys ? sectionRecord : null;
+        function extractScheduleObj(rec) {
+            if (!rec || typeof rec !== "object") return null;
+            if (rec.schedule && typeof rec.schedule === "object") return rec.schedule;
+            return DAYS_ORDER.some(d => rec[d] && typeof rec[d] === "object") ? rec : null;
         }
 
         function resolveAdminSectionKey() {
@@ -485,86 +410,17 @@
             const sem = document.getElementById("adminSem").value;
             const sec = document.getElementById("sec").value;
             if (!branch || !sem || !sec) return { key: "", schedule: null, matched: false };
-
             const sections = timetableDoc?.sections || {};
-            const keys = Object.keys(sections);
             const composite = `${branch}_${sem}_${sec}`;
             const candidates = [composite, `${branch}-${sem}-${sec}`, `${branch}${sem}${sec}`];
-
-            const docDept = String(timetableDoc?.department || "CSE").toUpperCase();
-            const docSem = String(timetableDoc?.semester || "5");
-            if (branch.toUpperCase() === docDept && String(sem) === docSem) {
+            if (branch.toUpperCase() === String(timetableDoc?.department || "CSE").toUpperCase() && String(sem) === String(timetableDoc?.semester || "5")) {
                 candidates.push(sec);
             }
-
             for (const k of candidates) {
                 const sched = extractScheduleObj(sections[k]);
                 if (sched) return { key: k, schedule: sched, matched: true };
             }
-
-            const exactCI = keys.find(k => String(k).toUpperCase() === composite.toUpperCase());
-            if (exactCI && extractScheduleObj(sections[exactCI])) {
-                return { key: exactCI, schedule: extractScheduleObj(sections[exactCI]), matched: true };
-            }
-
             return { key: composite, schedule: {}, matched: false };
-        }
-
-        function getEffectiveSlotEntry(schedule, resolvedKey, section, day, periodStart, weekDates, todayIso) {
-            const baseSlot = schedule?.[day]?.[periodStart] || null;
-            const isoDate = weekDates[day];
-            const dateOverrides = timetableDoc?.dateOverrides?.[isoDate] || {};
-            const secUpper = String(section || "").toUpperCase();
-            const resUpper = String(resolvedKey || "").toUpperCase();
-
-            const overrideSlot =
-                dateOverrides[resolvedKey]?.[periodStart] ||
-                dateOverrides[resUpper]?.[periodStart] ||
-                dateOverrides[section]?.[periodStart] ||
-                dateOverrides[secUpper]?.[periodStart] ||
-                null;
-
-            if (overrideSlot) {
-                return { slot: overrideSlot, isOverride: true, isTodayOverride: isoDate === todayIso };
-            }
-            return { slot: baseSlot, isOverride: false, isTodayOverride: false };
-        }
-
-        function getLabSignature(slot) {
-            if (!slot || slot.type !== "lab") return null;
-            const batches = Object.entries(slot.batches || {})
-                .sort(([a], [b]) => String(a).localeCompare(String(b)))
-                .map(([b, r]) => `${b}:${String(r || "").trim().toUpperCase()}`)
-                .join("|");
-            const title = String(slot.subject || slot.labName || slot.name || "").trim().toUpperCase();
-            return `${title}|${batches}|${slot.bookingDate || ""}`;
-        }
-
-        function formatAdminSlotHtml(slot, isTodayOverride = false) {
-            if (!slot) return `<span style="color:#64748b;">Free</span>`;
-
-            const badgeHtml = isTodayOverride
-                ? `<br><span class="override-today-badge">⚡ Changed for Today</span>`
-                : slot.bookingDate
-                    ? `<br><span style="color:#fde68a; font-size:0.74rem;">📅 ${escapeHtml(slot.bookingDate)} only</span>`
-                    : "";
-
-            if (slot.type === "theory") {
-                return `<strong>${escapeHtml(slot.subject || "Theory")}</strong><br><span style="color:#94a3b8;">Room: ${escapeHtml(slot.room || "-")}</span>${badgeHtml}`;
-            }
-            if (slot.type === "lab") {
-                const defaultLab = slot.subject || slot.labName || slot.name || "";
-                const entries = Object.entries(slot.batches || {});
-                const batchesHtml = entries.length
-                    ? entries.map(([b, r]) => {
-                        const roomKey = String(r || "").trim().toUpperCase();
-                        const batchLab = slot.batchSubjects?.[b] || defaultLab || ROOM_LAB_LABELS[roomKey] || "Lab";
-                        return `${escapeHtml(b)}: <strong>${escapeHtml(batchLab)}</strong> (${escapeHtml(r || "-")})`;
-                    }).join("<br>")
-                    : `<strong>${escapeHtml(defaultLab || "Lab")}</strong>`;
-                return `<span style="color:#2dd4bf; font-weight:600;">${escapeHtml(defaultLab || "Lab")}</span><br><span style="color:#cbd5e1;">${batchesHtml}</span>${badgeHtml}`;
-            }
-            return escapeHtml(JSON.stringify(slot));
         }
 
         async function handleSelectionChange() {
@@ -572,24 +428,12 @@
             const branch = document.getElementById("adminBranch").value;
             const sem = document.getElementById("adminSem").value;
             const sec = document.getElementById("sec").value;
-            const promptEl = document.getElementById("adminTimetablePrompt");
-            const containerEl = document.getElementById("adminGridContainer");
-
             if (!branch || !sem || !sec) {
-                containerEl.classList.add("hidden");
-                promptEl.classList.remove("hidden");
-                promptEl.textContent = "Select Branch, Semester, and Section to view and edit the timetable.";
+                document.getElementById("adminGridContainer").classList.add("hidden");
+                document.getElementById("adminTimetablePrompt").classList.remove("hidden");
                 return;
             }
-
-            if (!timetableDoc) {
-                containerEl.classList.add("hidden");
-                promptEl.classList.remove("hidden");
-                promptEl.textContent = "Loading timetable from server...";
-                await loadTimetable(false);
-                return;
-            }
-
+            if (!timetableDoc) await loadTimetable(false);
             renderAdminTimetable();
         }
 
@@ -599,261 +443,208 @@
             const sec = document.getElementById("sec").value;
             const promptEl = document.getElementById("adminTimetablePrompt");
             const containerEl = document.getElementById("adminGridContainer");
-            const thead = document.getElementById("adminTimetableHead");
-            const tbody = document.getElementById("adminTimetableBody");
-            const meta = document.getElementById("adminTimetableMeta");
-
-            if (!branch || !sem || !sec) {
+            if (!branch || !sem || !sec || !timetableDoc) {
                 containerEl.classList.add("hidden");
                 promptEl.classList.remove("hidden");
-                promptEl.textContent = "Select Branch, Semester, and Section to view and edit the timetable.";
                 return;
             }
-
-            if (!timetableDoc) {
-                containerEl.classList.add("hidden");
-                promptEl.classList.remove("hidden");
-                promptEl.textContent = "Loading timetable from server...";
-                return;
-            }
-
             promptEl.classList.add("hidden");
             containerEl.classList.remove("hidden");
 
-            try {
-                const { key, schedule, matched } = resolveAdminSectionKey();
-                const weekDates = getCurrentWeekDatesByDay();
-                const todayIso = getTodayIsoDate();
+            const { key, schedule, matched } = resolveAdminSectionKey();
+            const weekDates = getCurrentWeekDatesByDay();
+            const todayIso = getTodayIsoDate();
+            document.getElementById("adminTimetableMeta").innerHTML = `Editing <strong>${escapeHtml(branch)}</strong> • Sem <strong>${escapeHtml(sem)}</strong> • Section <strong>${escapeHtml(sec)}</strong> (DB key: <code>${escapeHtml(key)}</code>${matched ? "" : " — new timetable"})`;
+            document.getElementById("adminTimetableHead").innerHTML = `<tr><th>Period</th>${DAYS_ORDER.map(d => `<th>${d} <span style="color:#94a3b8; font-weight:400;">(${weekDates[d].slice(5)})</span></th>`).join("")}</tr>`;
 
-                meta.innerHTML = `Editing <strong>${escapeHtml(branch)}</strong> • Sem <strong>${escapeHtml(sem)}</strong> • Section <strong>${escapeHtml(sec)}</strong> (DB key: <code>${escapeHtml(key)}</code>${matched ? "" : " — new timetable, click any cell to add slots"})`;
-
-                thead.innerHTML = `
-                    <tr>
-                        <th>Period</th>
-                        ${DAYS_ORDER.map(d => `<th>${d} <span style="color:#94a3b8; font-weight:400;">(${weekDates[d].slice(5)})</span></th>`).join("")}
-                    </tr>
-                `;
-
-                const skipCells = new Set();
-                const rowsHtml = PERIOD_ROWS.map((row, rowIdx) => {
-                    if (row.type === "break") {
-                        return `<tr class="break-row"><td>${row.label}</td><td colspan="6">Break</td></tr>`;
-                    }
-                    if (row.type === "lunch") {
-                        return `<tr class="lunch-row"><td>${row.label}</td><td colspan="6">Lunch Break</td></tr>`;
-                    }
-
-                    const nextRow = PERIOD_ROWS[rowIdx + 1];
-                    const cellsHtml = DAYS_ORDER.map(day => {
-                        const skipKey = `${rowIdx}:${day}`;
-                        if (skipCells.has(skipKey)) return "";
-
-                        const entry = getEffectiveSlotEntry(schedule, key, sec, day, row.start, weekDates, todayIso);
-                        let rowspan = 1;
-                        let labBlock = "";
-
-                        if (entry.slot?.type === "lab" && nextRow?.type === "period") {
-                            const nextEntry = getEffectiveSlotEntry(schedule, key, sec, day, nextRow.start, weekDates, todayIso);
-                            const pairKey = `${row.start}|${nextRow.start}`;
-                            if (LAB_PAIR_TO_BLOCK[pairKey] && getLabSignature(entry.slot) === getLabSignature(nextEntry.slot)) {
-                                skipCells.add(`${rowIdx + 1}:${day}`);
-                                rowspan = 2;
-                                labBlock = LAB_PAIR_TO_BLOCK[pairKey];
-                            }
+            const skipCells = new Set();
+            document.getElementById("adminTimetableBody").innerHTML = PERIOD_ROWS.map((row, rowIdx) => {
+                if (row.type === "break") return `<tr class="break-row"><td>${row.label}</td><td colspan="6">Break</td></tr>`;
+                if (row.type === "lunch") return `<tr class="lunch-row"><td>${row.label}</td><td colspan="6">Lunch Break</td></tr>`;
+                const nextRow = PERIOD_ROWS[rowIdx + 1];
+                const cells = DAYS_ORDER.map(day => {
+                    if (skipCells.has(`${rowIdx}:${day}`)) return "";
+                    const isoDate = weekDates[day];
+                    const ov = timetableDoc?.dateOverrides?.[isoDate]?.[key]?.[row.start] || timetableDoc?.dateOverrides?.[isoDate]?.[sec]?.[row.start] || null;
+                    const slot = ov || schedule?.[day]?.[row.start] || null;
+                    const isTodayOverride = Boolean(ov && isoDate === todayIso);
+                    let rowspan = 1;
+                    if (slot?.type === "lab" && nextRow?.type === "period") {
+                        const nextSlot = timetableDoc?.dateOverrides?.[isoDate]?.[key]?.[nextRow.start] || schedule?.[day]?.[nextRow.start] || null;
+                        if (LAB_PAIR_TO_BLOCK[`${row.start}|${nextRow.start}`] && slot.subject === nextSlot?.subject) {
+                            skipCells.add(`${rowIdx + 1}:${day}`);
+                            rowspan = 2;
                         }
-
-                        const isSelected = selectedCell && selectedCell.day === day && selectedCell.startTime === row.start;
-                        const cls = [
-                            "editable-cell",
-                            isSelected ? "selected-cell" : "",
-                            entry.isTodayOverride ? "override-today-cell" : ""
-                        ].filter(Boolean).join(" ");
-                        const spanAttr = rowspan > 1 ? ` rowspan="${rowspan}" style="vertical-align:middle;"` : "";
-                        const deleteBtn = entry.slot
-                            ? `<button type="button" class="cell-btn danger" onclick="event.stopPropagation(); quickDeleteSlot('${day}', '${row.start}', '${labBlock}')">Delete</button>`
-                            : "";
-
-                        return `
-                            <td class="${cls}"${spanAttr} onclick="selectCellForEdit('${day}', '${row.start}', '${labBlock}')">
-                                ${formatAdminSlotHtml(entry.slot, entry.isTodayOverride)}
-                                <div class="cell-actions">
-                                    <button type="button" class="cell-btn" onclick="event.stopPropagation(); selectCellForEdit('${day}', '${row.start}', '${labBlock}')">${entry.slot ? "Edit" : "Add"}</button>
-                                    ${deleteBtn}
-                                </div>
-                            </td>
-                        `;
-                    }).join("");
-
-                    return `<tr><td><strong>${row.label}</strong></td>${cellsHtml}</tr>`;
+                    }
+                    const badge = isTodayOverride ? `<br><span class="override-today-badge">⚡ Changed for Today</span>` : (ov?.bookingDate ? `<br><span style="color:#fde68a; font-size:0.74rem;">📅 ${escapeHtml(ov.bookingDate)} only</span>` : "");
+                    const body = !slot ? `<span style="color:#64748b;">Free</span>`
+                        : slot.type === "theory" ? `<strong>${escapeHtml(slot.subject || "Theory")}</strong><br><span style="color:#94a3b8;">Room: ${escapeHtml(slot.room || "-")}</span>${badge}`
+                        : `<span style="color:#2dd4bf; font-weight:600;">${escapeHtml(slot.subject || "Lab")}</span><br><span style="color:#cbd5e1;">${Object.entries(slot.batches || {}).map(([b, r]) => `${escapeHtml(b)}: <strong>${escapeHtml(ROOM_LAB_LABELS[r] || "Lab")}</strong> (${escapeHtml(r)})`).join("<br>") || "-"}</span>${badge}`;
+                    const cls = ["editable-cell", selectedCell?.day === day && selectedCell?.startTime === row.start ? "selected-cell" : "", isTodayOverride ? "override-today-cell" : ""].filter(Boolean).join(" ");
+                    return `<td class="${cls}"${rowspan > 1 ? ` rowspan="${rowspan}" style="vertical-align:middle;"` : ""} onclick="selectCellForEdit('${day}','${row.start}')">${body}</td>`;
                 }).join("");
-
-                tbody.innerHTML = rowsHtml;
-            } catch (err) {
-                tbody.innerHTML = `<tr><td colspan="7" style="color:#f87171;">Render error: ${escapeHtml(err.message)}</td></tr>`;
-            }
+                return `<tr><td><strong>${row.label}</strong></td>${cells}</tr>`;
+            }).join("");
         }
 
-        function selectCellForEdit(day, startTime, labBlock = "") {
+        function selectCellForEdit(day, startTime) {
             const { schedule } = resolveAdminSectionKey();
             const slot = schedule?.[day]?.[startTime] || null;
-            selectedCell = { day, startTime, labBlock };
-
+            selectedCell = { day, startTime };
             document.getElementById("day").value = day;
-            document.getElementById("editorFormTitle").textContent = slot
-                ? `Modify Slot — ${day} (${startTime})`
-                : `Add Slot — ${day} (${startTime})`;
-
-            if (slot?.type === "lab") {
-                document.getElementById("slotType").value = "lab";
-                toggleSlotInputs();
-                document.getElementById("labBlock").value = labBlock || "1-2";
-                const entries = Object.entries(slot.batches || {});
-                document.getElementById("b1Code").value = entries[0]?.[0] || "";
-                document.getElementById("b1Room").value = entries[0]?.[1] || "";
-                document.getElementById("b2Code").value = entries[1]?.[0] || "";
-                document.getElementById("b2Room").value = entries[1]?.[1] || "";
-                document.getElementById("subject").value = slot.subject || "";
-            } else {
-                document.getElementById("slotType").value = "theory";
-                toggleSlotInputs();
-                document.getElementById("periodStart").value = startTime;
-                document.getElementById("subject").value = slot?.subject || "";
-                document.getElementById("theoryRoom").value = slot?.room || "";
-                document.getElementById("b1Code").value = "";
-                document.getElementById("b1Room").value = "";
-                document.getElementById("b2Code").value = "";
-                document.getElementById("b2Room").value = "";
-            }
-
-            renderAdminTimetable();
-            document.getElementById("adminSlotFormSection").scrollIntoView({ behavior: "smooth", block: "nearest" });
-        }
-
-        function clearEditorForm() {
-            selectedCell = null;
-            document.getElementById("editorFormTitle").textContent = "Add / Edit / Modify Timetable Slot";
-            document.getElementById("subject").value = "";
-            document.getElementById("theoryRoom").value = "";
-            document.getElementById("b1Code").value = "";
-            document.getElementById("b1Room").value = "";
-            document.getElementById("b2Code").value = "";
-            document.getElementById("b2Room").value = "";
-            document.getElementById("editorMsg").textContent = "";
+            document.getElementById("editorFormTitle").textContent = slot ? `Modify Slot — ${day} (${startTime})` : `Add Slot — ${day} (${startTime})`;
+            document.getElementById("slotType").value = slot?.type === "lab" ? "lab" : "theory";
+            toggleSlotInputs();
+            document.getElementById("periodStart").value = startTime;
+            document.getElementById("subject").value = slot?.subject || "";
+            document.getElementById("theoryRoom").value = slot?.room || "";
             renderAdminTimetable();
         }
+
+        function clearEditorForm() { selectedCell = null; document.getElementById("subject").value = ""; document.getElementById("theoryRoom").value = ""; renderAdminTimetable(); }
 
         async function saveSlot() {
             const { key } = resolveAdminSectionKey();
-            if (!key) {
-                document.getElementById("editorMsg").textContent = "Please select Branch, Semester, and Section first.";
-                return;
-            }
-
-            const slotType = document.getElementById("slotType").value;
+            if (!key) return;
             const payload = {
-                section: key,
-                day: document.getElementById("day").value,
-                slotType,
-                periodStart: document.getElementById("periodStart").value,
-                subject: document.getElementById("subject").value.trim(),
-                room: document.getElementById("theoryRoom").value.trim(),
-                labBlock: document.getElementById("labBlock").value,
-                batches: {}
+                section: key, day: document.getElementById("day").value, slotType: document.getElementById("slotType").value,
+                periodStart: document.getElementById("periodStart").value, subject: document.getElementById("subject").value.trim(),
+                room: document.getElementById("theoryRoom").value.trim(), labBlock: document.getElementById("labBlock").value, batches: {}
             };
-            const b1 = document.getElementById("b1Code").value.trim();
-            const r1 = document.getElementById("b1Room").value.trim();
-            const b2 = document.getElementById("b2Code").value.trim();
-            const r2 = document.getElementById("b2Room").value.trim();
+            const b1 = document.getElementById("b1Code").value.trim(), r1 = document.getElementById("b1Room").value.trim();
+            const b2 = document.getElementById("b2Code").value.trim(), r2 = document.getElementById("b2Room").value.trim();
             if (b1 && r1) payload.batches[b1] = r1;
             if (b2 && r2) payload.batches[b2] = r2;
-
-            const res = await fetch(`${API_BASE}/admin/timetable/slot`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token()}` },
-                body: JSON.stringify(payload)
-            });
+            const res = await fetch(`${API_BASE}/admin/timetable/slot`, { method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify(payload) });
             const data = await res.json();
             if (res.status === 401) return logout();
-            document.getElementById("editorMsg").textContent = data.message || (res.ok ? "Saved & updated!" : "Save failed.");
-            if (data.data) {
-                timetableDoc = data.data;
-                renderAdminTimetable();
-            }
-        }
-
-        async function quickDeleteSlot(day, startTime, labBlock = "") {
-            const { key } = resolveAdminSectionKey();
-            if (!key) return;
-            const body = { section: key, day, startTime };
-            if (labBlock) body.labBlock = labBlock;
-
-            const res = await fetch(`${API_BASE}/admin/timetable/slot`, {
-                method: "DELETE",
-                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token()}` },
-                body: JSON.stringify(body)
-            });
-            const data = await res.json();
-            if (res.status === 401) return logout();
-            document.getElementById("editorMsg").textContent = data.message || "Slot deleted.";
-            if (data.data) {
-                timetableDoc = data.data;
-                if (selectedCell && selectedCell.day === day && selectedCell.startTime === startTime) {
-                    selectedCell = null;
-                }
-                renderAdminTimetable();
-            }
+            document.getElementById("editorMsg").textContent = data.message || "Saved!";
+            if (data.data) { timetableDoc = data.data; renderAdminTimetable(); }
         }
 
         async function deleteSelectedSlot() {
-            if (!selectedCell) {
-                document.getElementById("editorMsg").textContent = "Click a slot cell in the timetable first to delete it.";
-                return;
-            }
-            await quickDeleteSlot(selectedCell.day, selectedCell.startTime, selectedCell.labBlock || "");
+            if (!selectedCell) return;
+            const { key } = resolveAdminSectionKey();
+            const res = await fetch(`${API_BASE}/admin/timetable/slot`, { method: "DELETE", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ section: key, day: selectedCell.day, startTime: selectedCell.startTime }) });
+            const data = await res.json();
+            if (res.status === 401) return logout();
+            if (data.data) { timetableDoc = data.data; selectedCell = null; renderAdminTimetable(); }
         }
 
         async function loadTeachers() {
             const res = await fetch(`${API_BASE}/admin/teachers`, { headers: { Authorization: `Bearer ${token()}` } });
             if (res.status === 401) return logout();
-            const json = await res.json();
-            const rows = json.data || [];
-            document.getElementById("teacherList").innerHTML = rows.length ? rows.map(t => `
-                <div class="slot-card">
+            const rows = (await res.json()).data || [];
+
+            // Lecturer tab shows accounts that have logged in (or are approved)
+            const loggedInAccounts = rows.filter(t => t.hasLoggedIn || t.lastLoginAt || t.status === "approved");
+            document.getElementById("teacherList").innerHTML = loggedInAccounts.length ? loggedInAccounts.map(t => `
+                <div class="slot-card account-card clickable ${selectedLecturerUsername === t.username ? "selected" : ""}" onclick="inspectLecturer('${escapeHtml(t.username)}')">
                     <div>
                         <strong>@${escapeHtml(t.username)}</strong> (${escapeHtml(t.fullName || "-")} • ${escapeHtml(t.department || "-")})
                         <span class="badge ${escapeHtml(t.status)}">${escapeHtml(t.status)}</span>
+                        <div style="color:#94a3b8; font-size:0.8rem; margin-top:0.2rem;">Click to view timetable & activities</div>
                     </div>
-                    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                        ${t.status === "pending" ? `
-                            <button class="mini-btn" onclick="updateTeacher('${escapeHtml(t.username)}', 'approve')">Accept</button>
-                            <button class="mini-btn btn-secondary" onclick="updateTeacher('${escapeHtml(t.username)}', 'reject')">Reject</button>
-                        ` : ""}
+                    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;" onclick="event.stopPropagation()">
                         <button class="mini-btn btn-secondary" onclick="resetLecturerPassword('${escapeHtml(t.username)}')">Reset Password</button>
                         <button class="mini-btn btn-secondary" onclick="updateTeacher('${escapeHtml(t.username)}', 'delete')">Delete</button>
                     </div>
                 </div>
-            `).join("") : "<p>No lecturer accounts yet.</p>";
+            `).join("") : "<p>No lecturer accounts have logged in yet.</p>";
+
+            // Requests tab -> Login Requests
+            const loginReqs = rows.filter(t => t.status === "pending" || t.status === "rejected" || !t.hasLoggedIn);
+            document.getElementById("loginRequestsList").innerHTML = loginReqs.length ? loginReqs.map(t => `
+                <div class="slot-card">
+                    <div>
+                        <span class="req-tag login">Login Request</span>
+                        <strong>@${escapeHtml(t.username)}</strong> (${escapeHtml(t.fullName || "-")} • ${escapeHtml(t.department || "-")})
+                        <span class="badge ${escapeHtml(t.status)}">${escapeHtml(t.status)}</span>
+                    </div>
+                    <div style="display:flex; gap:0.5rem;">
+                        ${t.status === "pending" ? `
+                            <button class="mini-btn" onclick="updateTeacher('${escapeHtml(t.username)}', 'approve')">Accept</button>
+                            <button class="mini-btn btn-secondary" onclick="updateTeacher('${escapeHtml(t.username)}', 'reject')">Reject</button>
+                        ` : ""}
+                        <button class="mini-btn btn-secondary" onclick="updateTeacher('${escapeHtml(t.username)}', 'delete')">Delete</button>
+                    </div>
+                </div>
+            `).join("") : "<p>No pending login requests.</p>";
+        }
+
+        async function inspectLecturer(username) {
+            selectedLecturerUsername = username;
+            await loadTeachers();
+            const res = await fetch(`${API_BASE}/admin/teachers/${encodeURIComponent(username)}/details`, { headers: { Authorization: `Bearer ${token()}` } });
+            if (res.status === 401) return logout();
+            const payload = (await res.json()).data;
+            if (!payload) return;
+
+            document.getElementById("lecturerInspector").classList.remove("hidden");
+            document.getElementById("inspectorTitle").textContent = `@${payload.account.username} (${payload.account.fullName || "-"} • ${payload.account.department || "-"})`;
+
+            // Render Lecturer Timetable Grid
+            const map = {};
+            DAYS_ORDER.forEach(d => map[d] = {});
+            (payload.timetable || []).forEach(item => {
+                if (!map[item.day]) return;
+                if (LAB_BLOCK_PAIRS[item.period]) {
+                    const [p1, p2] = LAB_BLOCK_PAIRS[item.period];
+                    map[item.day][p1] = { ...item, merged: true };
+                    map[item.day][p2] = { ...item, merged: true };
+                } else {
+                    map[item.day][item.period] = item;
+                }
+            });
+            const skip = new Set();
+            document.getElementById("inspectorTimetableBody").innerHTML = PERIOD_ROWS.map((row, rIdx) => {
+                if (row.type === "break") return `<tr class="break-row"><td>${row.label}</td><td colspan="6">Break</td></tr>`;
+                if (row.type === "lunch") return `<tr class="lunch-row"><td>${row.label}</td><td colspan="6">Lunch Break</td></tr>`;
+                const next = PERIOD_ROWS[rIdx + 1];
+                return `<tr><td><strong>${row.label}</strong></td>${DAYS_ORDER.map(day => {
+                    if (skip.has(`${rIdx}:${day}`)) return "";
+                    const slot = map[day]?.[row.start];
+                    if (!slot) return `<td><span style="color:#64748b;">Free</span></td>`;
+                    let span = "";
+                    if (slot.merged && next?.type === "period" && map[day]?.[next.start]?.id === slot.id) {
+                        skip.add(`${rIdx + 1}:${day}`);
+                        span = ` rowspan="2" style="vertical-align:middle;"`;
+                    }
+                    return `<td${span}><strong>${escapeHtml(slot.subject)}</strong><br><span style="color:#94a3b8;">${escapeHtml(slot.sectionBatch || "-")} • Room: ${escapeHtml(slot.room || "-")}</span></td>`;
+                }).join("")}</tr>`;
+            }).join("");
+
+            // Render Activities + Bookings
+            const activities = payload.activities || [];
+            document.getElementById("inspectorActivityList").innerHTML = activities.length ? activities.map(a => `
+                <div class="activity-item">
+                    <strong>${escapeHtml(a.actionType)}</strong>: ${escapeHtml(a.summary)}
+                    <span class="activity-time">${escapeHtml(new Date(a.createdAt).toLocaleString())}</span>
+                </div>
+            `).join("") : "<p style='color:#94a3b8;'>No recorded activities yet.</p>";
+        }
+
+        function closeInspector() {
+            selectedLecturerUsername = "";
+            document.getElementById("lecturerInspector").classList.add("hidden");
+            loadTeachers();
         }
 
         async function resetLecturerPassword(username) {
             const newPassword = prompt(`Enter a new password (min 6 chars) for @${username}:`);
             if (!newPassword) return;
             const res = await fetch(`${API_BASE}/admin/teachers/${encodeURIComponent(username)}/reset-password`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` },
+                method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` },
                 body: JSON.stringify({ newPassword })
             });
             const data = await res.json();
             if (res.status === 401) return logout();
-            document.getElementById("lecturerActionMsg").textContent = res.ok
-                ? `Password updated for @${username}: ${newPassword} (share securely with the lecturer).`
-                : (data.message || "Reset failed.");
+            document.getElementById("lecturerActionMsg").textContent = res.ok ? `Password updated for @${username}.` : (data.message || "Reset failed.");
         }
 
         async function updateTeacher(username, action) {
             const res = await fetch(`${API_BASE}/admin/teachers/${encodeURIComponent(username)}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` },
+                method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` },
                 body: JSON.stringify({ action })
             });
             if (res.status === 401) return logout();
@@ -863,46 +654,39 @@
         async function loadBookings() {
             const res = await fetch(`${API_BASE}/admin/bookings`, { headers: { Authorization: `Bearer ${token()}` } });
             if (res.status === 401) return logout();
-            const json = await res.json();
-            const rows = json.data || [];
-            document.getElementById("bookingList").innerHTML = rows.length ? rows.map(b => {
-                const dayLabel = b.dayName || (b.days || [])[0] || "";
-                const whenText = b.bookingDate
-                    ? `${b.bookingDate}${dayLabel ? ` (${dayLabel})` : ""} • Single Date`
-                    : `${(b.days || []).join(", ")} • W${(b.weeks || []).join(", W")}`;
-                const semSec = `${b.semester ? `Sem ${b.semester} ` : ""}${b.section || "-"}`;
-                const actionsHtml = b.status === "pending"
-                    ? `
-                        <div style="display:flex; gap:0.5rem;">
-                            <button class="mini-btn" onclick="reviewBooking('${escapeHtml(b._id)}', 'approved')">Accept & Apply</button>
-                            <button class="mini-btn btn-secondary" onclick="reviewBooking('${escapeHtml(b._id)}', 'rejected')">Reject</button>
-                        </div>
-                    `
-                    : "";
+            const rows = (await res.json()).data || [];
+            document.getElementById("bookingRequestsList").innerHTML = rows.length ? rows.map(b => {
+                const whenText = b.bookingDate ? `${b.bookingDate} (${b.dayName || ""}) • Single Date` : `${(b.days || []).join(", ")}`;
                 return `
                     <div class="slot-card">
                         <div>
+                            <span class="req-tag booking">Slot Booking</span>
                             <strong>@${escapeHtml(b.teacherUsername)}</strong> → <strong>${escapeHtml(b.roomNumber)}</strong>
-                            (${escapeHtml(semSec)} • ${escapeHtml(b.subject)} • ${escapeHtml(whenText)})
+                            (${escapeHtml(b.semester ? `Sem ${b.semester} ` : "")}${escapeHtml(b.section || "-")} • ${escapeHtml(b.subject)} • ${escapeHtml(whenText)})
                             <span class="badge ${escapeHtml(b.status)}">${escapeHtml(b.status)}</span>
                         </div>
-                        ${actionsHtml}
+                        ${b.status === "pending" ? `
+                            <div style="display:flex; gap:0.5rem;">
+                                <button class="mini-btn" onclick="reviewBooking('${escapeHtml(b._id)}', 'approved')">Accept & Apply</button>
+                                <button class="mini-btn btn-secondary" onclick="reviewBooking('${escapeHtml(b._id)}', 'rejected')">Reject</button>
+                            </div>
+                        ` : ""}
                     </div>
                 `;
-            }).join("") : "<p>No booking requests yet.</p>";
+            }).join("") : "<p>No slot booking requests yet.</p>";
         }
 
         async function reviewBooking(id, decision) {
             const res = await fetch(`${API_BASE}/admin/bookings/${encodeURIComponent(id)}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` },
+                method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token()}` },
                 body: JSON.stringify({ decision, applyToTimetable: decision === "approved" })
             });
             if (res.status === 401) return logout();
             await Promise.all([loadBookings(), loadTimetable(false)]);
+            if (selectedLecturerUsername) await inspectLecturer(selectedLecturerUsername);
         }
 
-        if (token()) { togglePanels("editorPanel"); loadAllAdminData(); }
+        if (token()) { togglePanels("editorPanel"); Promise.all([loadTimetable(false), loadTeachers(), loadBookings()]); }
         else { syncNavVisibility("loginPanel"); }
     </script>
 </body>
