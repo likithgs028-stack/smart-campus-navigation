@@ -842,6 +842,19 @@ const ROOM_LAB_LABELS = {
     C108: "CN Lab"
 };
 
+const shownChangePopups = new Set();
+
+function formatLocalIsoDate(dateObj) {
+    const yyyy = dateObj.getFullYear();
+    const mm = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const dd = String(dateObj.getDate()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}`;
+}
+
+function getTodayIsoDate() {
+    return formatLocalIsoDate(new Date());
+}
+
 function getCurrentWeekDatesByDay() {
     const now = new Date();
     const dayIdx = now.getDay();
@@ -850,10 +863,7 @@ function getCurrentWeekDatesByDay() {
     const map = {};
     DAYS_ORDER.forEach((dayName, idx) => {
         const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + idx);
-        const yyyy = d.getFullYear();
-        const mm = String(d.getMonth() + 1).padStart(2, "0");
-        const dd = String(d.getDate()).padStart(2, "0");
-        map[dayName] = `${yyyy}-${mm}-${dd}`;
+        map[dayName] = formatLocalIsoDate(d);
     });
     return map;
 }
@@ -868,14 +878,17 @@ function getLabSignature(slot) {
     return `${title}|${batches}|${slot.bookingDate || ""}`;
 }
 
-function formatSlotCell(slot, fallbackLabs = []) {
+function formatSlotCell(slot, fallbackLabs = [], isTodayOverride = false) {
     if (!slot) return `<span style="color:#64748b;">Free</span>`;
-    const dateBadge = slot.bookingDate
-        ? `<br><span style="color:#fde68a; font-size:0.75rem;">📅 ${escapeHTML(slot.bookingDate)} only</span>`
-        : "";
+
+    const badgeHtml = isTodayOverride
+        ? `<span class="override-today-badge">⚡ Changed for Today</span>`
+        : slot.bookingDate
+            ? `<br><span style="color:#fde68a; font-size:0.75rem;">📅 ${escapeHTML(slot.bookingDate)} only</span>`
+            : "";
 
     if (slot.type === "theory") {
-        return `<strong>${escapeHTML(slot.subject || "Theory")}</strong><br><span style="color:#94a3b8;">Room: ${escapeHTML(slot.room || "-")}</span>${dateBadge}`;
+        return `<strong>${escapeHTML(slot.subject || "Theory")}</strong><br><span style="color:#94a3b8;">Room: ${escapeHTML(slot.room || "-")}</span>${badgeHtml ? `<br>${badgeHtml}` : ""}`;
     }
     if (slot.type === "lab") {
         const defaultLab = slot.subject || slot.labName || slot.name || "";
@@ -893,7 +906,7 @@ function formatSlotCell(slot, fallbackLabs = []) {
             : `<strong>${escapeHTML(defaultLab || (fallbackLabs.length ? fallbackLabs.join(" / ") : "Lab"))}</strong>`;
 
         const headerLabel = defaultLab || "Lab";
-        return `<span style="color:#2dd4bf; font-weight:600;">${escapeHTML(headerLabel)}</span><br><span style="color:#cbd5e1;">${batchesHtml}</span>${dateBadge}`;
+        return `<span style="color:#2dd4bf; font-weight:600;">${escapeHTML(headerLabel)}</span><br><span style="color:#cbd5e1;">${batchesHtml}</span>${badgeHtml ? `<br>${badgeHtml}` : ""}`;
     }
     return escapeHTML(JSON.stringify(slot));
 }
@@ -918,7 +931,6 @@ function extractScheduleObj(sectionRecord) {
     if (sectionRecord.schedule && typeof sectionRecord.schedule === "object") {
         return sectionRecord.schedule;
     }
-    // Support documents where days are stored directly on the section object
     const hasDayKeys = DAYS_ORDER.some(d => sectionRecord[d] && typeof sectionRecord[d] === "object");
     return hasDayKeys ? sectionRecord : null;
 }
@@ -971,7 +983,7 @@ function resolveSectionSchedule(branch, sem, section, forcedKey = "") {
     return { key: section, schedule: null };
 }
 
-function getEffectiveSlot(schedule, resolvedKey, section, day, periodStart, weekDates) {
+function getEffectiveSlotEntry(schedule, resolvedKey, section, day, periodStart, weekDates, todayIso) {
     const baseSlot = schedule?.[day]?.[periodStart] || null;
     const isoDate = weekDates[day];
     const dateOverrides = timetableData?.dateOverrides?.[isoDate] || {};
@@ -985,13 +997,101 @@ function getEffectiveSlot(schedule, resolvedKey, section, day, periodStart, week
         dateOverrides[sectionKeyUpper]?.[periodStart] ||
         null;
 
-    return overrideForSection || baseSlot;
+    if (overrideForSection) {
+        return {
+            slot: overrideForSection,
+            isOverride: true,
+            isTodayOverride: isoDate === todayIso,
+            overrideDate: isoDate,
+            day
+        };
+    }
+
+    return {
+        slot: baseSlot,
+        isOverride: false,
+        isTodayOverride: false,
+        overrideDate: "",
+        day
+    };
 }
+
+function collectSectionOverrides(resolvedKey, section, weekDates, todayIso) {
+    const allOverrides = timetableData?.dateOverrides || {};
+    const sectionUpper = String(section || "").toUpperCase();
+    const resolvedUpper = String(resolvedKey || "").toUpperCase();
+    const todayChanges = [];
+    const weekChanges = [];
+
+    for (const [isoDate, dayMap] of Object.entries(allOverrides)) {
+        const secSlots =
+            dayMap?.[resolvedKey] ||
+            dayMap?.[resolvedUpper] ||
+            dayMap?.[section] ||
+            dayMap?.[sectionUpper] ||
+            null;
+        if (!secSlots || typeof secSlots !== "object") continue;
+
+        const matchingDay = DAYS_ORDER.find(d => weekDates[d] === isoDate) || "";
+        for (const [periodStart, slot] of Object.entries(secSlots)) {
+            const roomOrBatches = slot.type === "lab"
+                ? Object.entries(slot.batches || {}).map(([b, r]) => `${b}→${r}`).join(", ")
+                : `Room ${slot.room || "-"}`;
+            const item = {
+                date: isoDate,
+                day: matchingDay,
+                periodStart,
+                subject: slot.subject || (slot.type === "lab" ? "Lab" : "Class"),
+                detail: roomOrBatches
+            };
+            if (isoDate === todayIso) {
+                todayChanges.push(item);
+            } else if (matchingDay) {
+                weekChanges.push(item);
+            }
+        }
+    }
+
+    return { todayChanges, weekChanges };
+}
+
+function showTimetableChangePopup(sectionLabel, todayChanges, weekChanges) {
+    const popup = document.getElementById("timetableChangePopup");
+    const titleEl = document.getElementById("ttPopupTitle");
+    const subtitleEl = document.getElementById("ttPopupSubtitle");
+    const listEl = document.getElementById("ttPopupList");
+    if (!popup || !titleEl || !subtitleEl || !listEl) return;
+
+    const list = todayChanges.length ? todayChanges : weekChanges;
+    if (!list.length) return;
+
+    if (todayChanges.length) {
+        titleEl.textContent = "⚡ Class Changed for Today";
+        subtitleEl.textContent = `Section ${sectionLabel} has one-off updates active today only:`;
+    } else {
+        titleEl.textContent = "📅 Upcoming Date-Specific Class Change";
+        subtitleEl.textContent = `Section ${sectionLabel} has approved changes for specific dates this week:`;
+    }
+
+    listEl.innerHTML = list.map(ch => `
+        <li>
+            <strong>${escapeHTML(ch.date)}</strong>${ch.day ? ` (${escapeHTML(ch.day)})` : ""} • <strong>${escapeHTML(ch.periodStart)}</strong>:
+            ${escapeHTML(ch.subject)} (${escapeHTML(ch.detail)})
+        </li>
+    `).join("");
+
+    popup.classList.remove("hidden");
+}
+
+document.getElementById("closeTtPopupBtn")?.addEventListener("click", () => {
+    document.getElementById("timetableChangePopup")?.classList.add("hidden");
+});
 
 function buildScheduleGridData(schedule, resolvedKey, section, fallbackLabs) {
     const skipCells = new Set();
     const rows = [];
     const weekDates = getCurrentWeekDatesByDay();
+    const todayIso = getTodayIsoDate();
 
     for (let rowIdx = 0; rowIdx < PERIOD_ROWS.length; rowIdx++) {
         const row = PERIOD_ROWS[rowIdx];
@@ -1011,13 +1111,13 @@ function buildScheduleGridData(schedule, resolvedKey, section, fallbackLabs) {
             const cellKey = `${rowIdx}:${day}`;
             if (skipCells.has(cellKey)) continue;
 
-            const currentSlot = getEffectiveSlot(schedule, resolvedKey, section, day, row.start, weekDates);
+            const currentEntry = getEffectiveSlotEntry(schedule, resolvedKey, section, day, row.start, weekDates, todayIso);
             let rowspan = 1;
 
-            if (currentSlot?.type === "lab" && nextRow?.type === "period") {
-                const nextSlot = getEffectiveSlot(schedule, resolvedKey, section, day, nextRow.start, weekDates);
-                const currentSig = getLabSignature(currentSlot);
-                const nextSig = getLabSignature(nextSlot);
+            if (currentEntry.slot?.type === "lab" && nextRow?.type === "period") {
+                const nextEntry = getEffectiveSlotEntry(schedule, resolvedKey, section, day, nextRow.start, weekDates, todayIso);
+                const currentSig = getLabSignature(currentEntry.slot);
+                const nextSig = getLabSignature(nextEntry.slot);
                 const isKnownLabPair =
                     (row.start === "09:00" && nextRow.start === "09:55") ||
                     (row.start === "11:10" && nextRow.start === "12:05") ||
@@ -1033,7 +1133,8 @@ function buildScheduleGridData(schedule, resolvedKey, section, fallbackLabs) {
             cells.push({
                 day,
                 rowspan,
-                html: formatSlotCell(currentSlot, fallbackLabs)
+                isTodayOverride: currentEntry.isTodayOverride,
+                html: formatSlotCell(currentEntry.slot, fallbackLabs, currentEntry.isTodayOverride)
             });
         }
 
@@ -1095,28 +1196,51 @@ async function renderStudentTimetable(forceRefresh = false, forcedKey = "") {
             return `<tr class="lunch-row"><td>${row.label}</td><td colspan="${DAYS_ORDER.length}">Lunch Break</td></tr>`;
         }
         const cellsHtml = row.cells.map(cell => {
-            const attrs = cell.rowspan > 1 ? ` rowspan="${cell.rowspan}" style="vertical-align:middle;"` : "";
-            return `<td${attrs}>${cell.html}</td>`;
+            const classes = [];
+            if (cell.isTodayOverride) classes.push("override-today-cell");
+            const classAttr = classes.length ? ` class="${classes.join(" ")}"` : "";
+            const spanAttr = cell.rowspan > 1 ? ` rowspan="${cell.rowspan}" style="vertical-align:middle;"` : "";
+            return `<td${classAttr}${spanAttr}>${cell.html}</td>`;
         }).join("");
         return `<tr><td><strong>${row.label}</strong></td>${cellsHtml}</tr>`;
     }).join("");
 
+    const weekDates = getCurrentWeekDatesByDay();
+    const todayIso = getTodayIsoDate();
+    const { todayChanges, weekChanges } = collectSectionOverrides(key, section, weekDates, todayIso);
+
+    const changeNoticeBanner = todayChanges.length
+        ? `<div style="margin-bottom:0.75rem; padding:0.65rem 0.9rem; border-radius:10px; background:rgba(13,148,136,0.18); border:1px solid #2dd4bf; color:#ccfbf1; font-size:0.88rem;">
+            ⚡ <strong>${todayChanges.length} class change(s) active for today (${escapeHTML(todayIso)})</strong> — highlighted in teal below.
+           </div>`
+        : "";
+
     studentTimetableResult.innerHTML = `
         <p style="margin-bottom:0.5rem;">
-            Showing live timetable for <strong>${escapeHTML(branch || "Selected")}</strong> • Sem <strong>${escapeHTML(sem || "-")}</strong> • Section <strong>${escapeHTML(section || key)}</strong> (${escapeHTML(key)})
+            Showing live timetable for <strong>${escapeHTML(branch || "Selected")}</strong> • Sem <strong>${escapeHTML(sem || "-")}</strong> • Section <strong>${escapeHTML(section || key)}</strong> (${escapeHTML(key)}) • Today: <strong>${escapeHTML(todayIso)}</strong>
         </p>
+        ${changeNoticeBanner}
         <div class="timetable-grid-wrap">
             <table class="student-timetable">
                 <thead>
                     <tr>
                         <th>Period</th>
-                        ${DAYS_ORDER.map(d => `<th>${d}</th>`).join("")}
+                        ${DAYS_ORDER.map(d => `<th>${d} <span style="color:#94a3b8; font-weight:400;">(${weekDates[d].slice(5)})</span></th>`).join("")}
                     </tr>
                 </thead>
                 <tbody>${rowsHtml}</tbody>
             </table>
         </div>
     `;
+
+    const popupItems = todayChanges.length ? todayChanges : weekChanges;
+    if (popupItems.length) {
+        const signature = `${key}|${JSON.stringify(popupItems)}`;
+        if (!shownChangePopups.has(signature) || forceRefresh) {
+            shownChangePopups.add(signature);
+            showTimetableChangePopup(section || key, todayChanges, weekChanges);
+        }
+    }
 }
 
 loadStudentTimetableBtn?.addEventListener("click", () => renderStudentTimetable(true));
