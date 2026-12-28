@@ -113,7 +113,7 @@
             <p id="resetMsg" style="margin-top:1rem;"></p>
         </section>
 
-        <!-- 3. TIMETABLE EDITOR (Student-Style Selector + Full Editable Grid + Controls Revealed After Selection) -->
+        <!-- 3. TIMETABLE EDITOR -->
         <section id="editorPanel" class="availability-box hidden" style="max-width:1120px;">
             <div class="editor-header-row">
                 <h2>Timetable Editor</h2>
@@ -168,7 +168,6 @@
 
             <div id="adminTimetableMeta" style="margin-top:0.85rem; color:#94a3b8; font-size:0.88rem;"></div>
 
-            <!-- Student-Style Weekly Timetable Grid -->
             <div class="timetable-grid-wrap">
                 <table class="admin-timetable">
                     <thead>
@@ -188,7 +187,6 @@
                 </table>
             </div>
 
-            <!-- Add / Edit / Modify / Update / Delete Controls (Hidden Until Timetable Is Selected) -->
             <div id="adminSlotFormSection" class="hidden" style="margin-top:2rem; padding-top:1.25rem; border-top:1px solid rgba(255,255,255,0.14);">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
                     <h3 id="editorFormTitle" style="margin:0;">Add / Edit / Modify Timetable Slot</h3>
@@ -263,7 +261,7 @@
             </div>
         </section>
 
-        <!-- 4. LECTURER ACCOUNTS & BOOKING REQUESTS VIEW (NO PERSONAL TIMETABLE ACCESS) -->
+        <!-- 4. LECTURER ACCOUNTS & BOOKING REQUESTS VIEW -->
         <section id="lecturerPanel" class="availability-box hidden">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
                 <h2>Lecturer Accounts & Slot Bookings</h2>
@@ -306,6 +304,7 @@
 
         let timetableDoc = null;
         let selectedCell = null;
+        let isLoadingTimetable = false;
 
         (function initSectionDropdown() {
             const sel = document.getElementById("sec");
@@ -409,18 +408,26 @@
         }
 
         async function loadTimetable(showFeedback = false) {
+            isLoadingTimetable = true;
             try {
                 const res = await fetch(`${API_BASE}/timetable?_=${Date.now()}`, { cache: "no-store" });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const json = await res.json();
-                timetableDoc = json.data || { sections: {} };
+                const json = await res.json().catch(() => ({}));
+                if (!res.ok || json.status !== "success" || !json.data) {
+                    throw new Error(json.message || `HTTP ${res.status}`);
+                }
+                timetableDoc = json.data;
                 renderAdminTimetable();
                 if (showFeedback) {
                     document.getElementById("editorMsg").textContent = "Live timetable refreshed from server.";
                 }
             } catch (err) {
+                const msg = err.message || "Unable to fetch timetable";
                 document.getElementById("adminTimetableMeta").innerHTML =
-                    `<span style="color:#f87171;">Failed to fetch timetable (${escapeHtml(err.message)}).</span>`;
+                    `<span style="color:#f87171;">Failed to load timetable: ${escapeHtml(msg)}</span>`;
+                document.getElementById("adminTimetableBody").innerHTML =
+                    `<tr><td colspan="7" style="color:#f87171;">Error loading timetable (${escapeHtml(msg)}). Click <strong>Refresh Live Data</strong>.</td></tr>`;
+            } finally {
+                isLoadingTimetable = false;
             }
         }
 
@@ -454,6 +461,15 @@
             const exactCI = Object.keys(sections).find(k => String(k).toUpperCase() === wanted);
             if (exactCI && extractScheduleObj(sections[exactCI])) {
                 return { key: exactCI, schedule: extractScheduleObj(sections[exactCI]) };
+            }
+            const secUpper = String(sec).toUpperCase();
+            const branchUpper = String(branch).toUpperCase();
+            const suffixMatch = Object.keys(sections).find(k => {
+                const ku = String(k).toUpperCase();
+                return ku.startsWith(`${branchUpper}_`) && (ku.endsWith(`_${secUpper}`) || ku.endsWith(secUpper));
+            });
+            if (suffixMatch && extractScheduleObj(sections[suffixMatch])) {
+                return { key: suffixMatch, schedule: extractScheduleObj(sections[suffixMatch]) };
             }
             return { key: `${branch}_${sem}_${sec}`, schedule: {} };
         }
@@ -496,7 +512,7 @@
                 return;
             }
 
-            if (!timetableDoc) {
+            if (!timetableDoc && !isLoadingTimetable) {
                 document.getElementById("adminTimetableBody").innerHTML =
                     `<tr><td colspan="7" style="color:#94a3b8;">Loading timetable from server...</td></tr>`;
                 await loadTimetable(false);
