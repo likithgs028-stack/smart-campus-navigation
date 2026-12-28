@@ -343,6 +343,19 @@ app.post("/api/teacher/bookings", requireTeacher, async (req, res) => {
             });
         }
 
+        const validPeriodStarts = new Set(PERIOD_SLOTS.map(p => p.start));
+        const requestedPeriods = Array.isArray(req.body.periods)
+            ? Array.from(new Set(req.body.periods.map(String))).filter(p => validPeriodStarts.has(p))
+            : [];
+
+        const periods = isLab && LAB_BLOCKS[labBlock]
+            ? LAB_BLOCKS[labBlock]
+            : (requestedPeriods.length ? requestedPeriods : [periodStart].filter(p => validPeriodStarts.has(p)));
+
+        if (!periods.length) {
+            return res.status(400).json({ status: "error", message: "Select at least 1 valid period (P1–P7)." });
+        }
+
         const bookingsCol = db.collection("slot_bookings");
 
         // Enforce max 5 bookings (pending + approved) per lecturer within the 2-week window
@@ -358,10 +371,6 @@ app.post("/api/teacher/bookings", requireTeacher, async (req, res) => {
                 message: `Booking limit reached (${MAX_BOOKINGS_PER_WINDOW} classes/labs per 2 weeks from ${minIso} to ${maxIso}).`
             });
         }
-
-        const periods = isLab && LAB_BLOCKS[labBlock]
-            ? LAB_BLOCKS[labBlock]
-            : [periodStart].filter(Boolean);
 
         // Verify room is free in both recurring schedule and date-specific overrides/bookings
         const tt = await db.collection("timetable_config").findOne({ _id: "active_timetable" });
@@ -414,7 +423,7 @@ app.post("/api/teacher/bookings", requireTeacher, async (req, res) => {
             batch: cleanBatch,
             subject: cleanSubject,
             slotType: isLab ? "lab" : "theory",
-            periodStart: isLab ? periods[0] : (periodStart || ""),
+            periodStart: periods[0],
             labBlock: isLab ? (labBlock || "") : "",
             periods,
             bookingDate: cleanDate,
@@ -651,7 +660,9 @@ app.patch("/api/admin/bookings/:id", requireAdmin, async (req, res) => {
             const tt = await ttCol.findOne({ _id: "active_timetable" });
             const periods = booking.slotType === "lab" && LAB_BLOCKS[booking.labBlock]
                 ? LAB_BLOCKS[booking.labBlock]
-                : [booking.periodStart].filter(Boolean);
+                : (Array.isArray(booking.periods) && booking.periods.length
+                    ? booking.periods
+                    : [booking.periodStart].filter(Boolean));
 
             if (booking.bookingDate) {
                 const dateOverrides = tt?.dateOverrides || {};

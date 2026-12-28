@@ -81,6 +81,41 @@
             color: #2dd4bf;
             font-weight: 600;
         }
+        .period-picker-box {
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 12px;
+            padding: 0.75rem 0.9rem;
+        }
+        .period-picker-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            margin-bottom: 0.55rem;
+        }
+        .period-checks {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 0.45rem;
+        }
+        .period-check-item {
+            display: flex !important;
+            align-items: center;
+            gap: 0.45rem;
+            margin: 0 !important;
+            padding: 0.45rem 0.6rem;
+            border-radius: 8px;
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #f8fafc !important;
+            font-size: 0.82rem;
+            text-transform: none !important;
+            letter-spacing: 0 !important;
+            cursor: pointer;
+        }
+        .period-check-item input { width: auto !important; margin: 0; cursor: pointer; }
     </style>
 </head>
 <body>
@@ -245,20 +280,20 @@
             </div>
         </section>
 
-        <!-- VIEWPORT 2: Slot Booking (2-Week Window, Max 5 Bookings / 2 Weeks, Gated Send Button) -->
+        <!-- VIEWPORT 2: Slot Booking (2-Week Window, Multi-Period 1-7, Max 5 Bookings / 2 Weeks, Gated Send Button) -->
         <section id="bookingViewport" style="display:none;">
             <div class="availability-box" style="max-width:1080px; margin-bottom:1.5rem;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
                     <h2 style="border:none; margin:0; padding:0;">Book a Period or Lab Slot</h2>
                     <span id="bookingQuotaBadge" style="color:#fde68a; font-size:0.85rem;">Applies to selected date only • Max 5 bookings / 2 weeks • Auto-logout in 15 mins</span>
                 </div>
-                <p style="color:#94a3b8; margin-top:0.25rem;">Select a date within the next 2 weeks, then tap <strong>Check Free / Occupied</strong>. The request button unlocks only when the slot is confirmed FREE.</p>
+                <p style="color:#94a3b8; margin-top:0.25rem;">Select a date within the 2-week window and 1–7 periods for that day, then tap <strong>Check Free / Occupied</strong>.</p>
 
                 <div class="grid-2" style="margin-top:1rem;">
                     <div>
                         <label for="slotCategory">Type</label>
                         <select id="slotCategory">
-                            <option value="theory">Classroom (Theory)</option>
+                            <option value="theory">Classroom (Theory — 1 to 7 Periods)</option>
                             <option value="lab">Laboratory (Lab Block)</option>
                         </select>
                     </div>
@@ -297,18 +332,6 @@
                         <input type="date" id="bookingDate" class="calendar-date-input" onclick="openCalendarPicker(this)">
                         <div id="bookingDayReadout" class="day-readout">Day: Not selected</div>
                     </div>
-                    <div id="theoryPeriodWrap">
-                        <label for="periodStart">Period</label>
-                        <select id="periodStart">
-                            <option value="09:00">Period 1 (09:00–09:55)</option>
-                            <option value="09:55">Period 2 (09:55–10:50)</option>
-                            <option value="11:10">Period 3 (11:10–12:05)</option>
-                            <option value="12:05">Period 4 (12:05–13:00)</option>
-                            <option value="13:45">Period 5 (13:45–14:40)</option>
-                            <option value="14:40">Period 6 (14:40–15:35)</option>
-                            <option value="15:35">Period 7 (15:35–16:30)</option>
-                        </select>
-                    </div>
                     <div id="labBlockWrap" style="display:none;">
                         <label for="labBlock">Lab Block</label>
                         <select id="labBlock">
@@ -320,13 +343,35 @@
                     </div>
                 </div>
 
+                <div id="theoryPeriodsWrap" style="margin-top:1rem;">
+                    <label style="margin-top:0;">Periods (Select 1 to All 7 for This Date)</label>
+                    <div class="period-picker-box">
+                        <div class="period-picker-header">
+                            <span id="selectedPeriodsSummary" style="color:#2dd4bf; font-size:0.86rem; font-weight:600;">Selected: P1 (09:00–09:55)</span>
+                            <div style="display:flex; gap:0.4rem;">
+                                <button type="button" class="mini-btn" style="background:#0d9488;" onclick="selectAllPeriods(true)">Select All (1–7)</button>
+                                <button type="button" class="mini-btn btn-muted" onclick="selectAllPeriods(false)">Clear</button>
+                            </div>
+                        </div>
+                        <div class="period-checks">
+                            <label class="period-check-item"><input type="checkbox" class="period-cb" value="09:00" checked> P1 (09:00–09:55)</label>
+                            <label class="period-check-item"><input type="checkbox" class="period-cb" value="09:55"> P2 (09:55–10:50)</label>
+                            <label class="period-check-item"><input type="checkbox" class="period-cb" value="11:10"> P3 (11:10–12:05)</label>
+                            <label class="period-check-item"><input type="checkbox" class="period-cb" value="12:05"> P4 (12:05–13:00)</label>
+                            <label class="period-check-item"><input type="checkbox" class="period-cb" value="13:45"> P5 (13:45–14:40)</label>
+                            <label class="period-check-item"><input type="checkbox" class="period-cb" value="14:40"> P6 (14:40–15:35)</label>
+                            <label class="period-check-item"><input type="checkbox" class="period-cb" value="15:35"> P7 (15:35–16:30)</label>
+                        </div>
+                    </div>
+                </div>
+
                 <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-top:1.25rem;">
                     <button id="checkSlotBtn" type="button" style="flex:1; min-width:200px; background:#0284c7;">Check Free / Occupied</button>
                     <button id="submitBookingBtn" type="button" style="flex:1; min-width:200px; display:none;">Send Booking Request to Admin</button>
                 </div>
 
                 <div id="slotStatusBox" style="margin-top:1rem; padding:0.9rem; border-radius:10px; background:rgba(15,23,42,0.8); border:1px solid rgba(255,255,255,0.12);">
-                    Select a date within the 2-week window and tap <strong>Check Free / Occupied</strong> to verify availability.
+                    Select a date within the 2-week window and 1–7 periods, then tap <strong>Check Free / Occupied</strong>.
                 </div>
             </div>
 
@@ -335,7 +380,7 @@
                 <div style="overflow-x:auto;">
                     <table class="booking-table">
                         <thead>
-                            <tr><th>Date & Day</th><th>Room</th><th>Sem / Sec</th><th>Subject</th><th>Slot</th><th>Status</th></tr>
+                            <tr><th>Date & Day</th><th>Room</th><th>Sem / Sec</th><th>Subject</th><th>Periods / Slot</th><th>Status</th></tr>
                         </thead>
                         <tbody id="myBookingsBody"></tbody>
                     </table>
@@ -348,8 +393,8 @@
         const API_BASE = "https://smart-campus-backend-kul3.onrender.com/api";
         const TOKEN_KEY = "dr_ait_teacher_token";
         const PROFILE_KEY = "dr_ait_teacher_profile";
-        const SESSION_DURATION_MS = 15 * 60 * 1000; // 15 minutes
-        const BOOKING_WINDOW_DAYS = 14; // 2 weeks (today .. today + 13 days)
+        const SESSION_DURATION_MS = 15 * 60 * 1000;
+        const BOOKING_WINDOW_DAYS = 14;
         const MAX_BOOKINGS_PER_WINDOW = 5;
 
         const DAYS_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -365,13 +410,13 @@
             { type: "period", start: "15:35", label: "P7 (15:35–16:30)" }
         ];
         const PERIOD_LABELS = {
-            "09:00": "P1 (09:00–09:55)",
-            "09:55": "P2 (09:55–10:50)",
-            "11:10": "P3 (11:10–12:05)",
-            "12:05": "P4 (12:05–13:00)",
-            "13:45": "P5 (13:45–14:40)",
-            "14:40": "P6 (14:40–15:35)",
-            "15:35": "P7 (15:35–16:30)",
+            "09:00": "P1",
+            "09:55": "P2",
+            "11:10": "P3",
+            "12:05": "P4",
+            "13:45": "P5",
+            "14:40": "P6",
+            "15:35": "P7",
             "LAB_1_2": "Lab Block 1–2 (09:00–10:50)",
             "LAB_3_4": "Lab Block 3–4 (11:10–13:00)",
             "LAB_5_6": "Lab Block 5–6 (13:45–15:35)",
@@ -459,6 +504,32 @@
             }
         }
 
+        function getCheckedPeriods() {
+            return Array.from(document.querySelectorAll(".period-cb:checked")).map(cb => cb.value);
+        }
+
+        function updateSelectedPeriodsSummary() {
+            const checked = getCheckedPeriods();
+            const el = document.getElementById("selectedPeriodsSummary");
+            if (!el) return;
+            if (!checked.length) {
+                el.textContent = "Selected: None (pick 1 to 7 periods)";
+                return;
+            }
+            const labels = checked.map(p => PERIOD_LABELS[p] || p);
+            el.textContent = checked.length === 7
+                ? "Selected: Full Day (P1–P7)"
+                : `Selected (${checked.length}): ${labels.join(", ")}`;
+        }
+
+        function selectAllPeriods(selectAll) {
+            document.querySelectorAll(".period-cb").forEach(cb => {
+                cb.checked = Boolean(selectAll);
+            });
+            updateSelectedPeriodsSummary();
+            hideSubmitButton();
+        }
+
         function hideSubmitButton() {
             lastVerifiedFreeSignature = "";
             submitBookingBtn.style.display = "none";
@@ -503,11 +574,18 @@
         bookingDateInput.addEventListener("change", updateBookingDateReadout);
         bookingDateInput.addEventListener("blur", updateBookingDateReadout);
 
-        ["slotCategory", "roomNumber", "semesterSelect", "sectionInput", "batchInput", "subjectInput", "periodStart", "labBlock"].forEach(id => {
+        ["slotCategory", "roomNumber", "semesterSelect", "sectionInput", "batchInput", "subjectInput", "labBlock"].forEach(id => {
             const el = document.getElementById(id);
             if (!el) return;
             el.addEventListener("input", hideSubmitButton);
             el.addEventListener("change", hideSubmitButton);
+        });
+
+        document.querySelectorAll(".period-cb").forEach(cb => {
+            cb.addEventListener("change", () => {
+                updateSelectedPeriodsSummary();
+                hideSubmitButton();
+            });
         });
 
         function startSessionTimer() {
@@ -585,10 +663,11 @@
             document.getElementById("tabBookingBtn").classList.toggle("active", !isTimetable);
             document.getElementById("headerSubtitle").textContent = isTimetable
                 ? "Your private teaching timetable (all periods default to Free until added)."
-                : "Select one date within the 2-week window, verify availability, and request a slot.";
+                : "Select one date within the 2-week window and 1–7 periods, verify availability, and request.";
             if (!isTimetable) {
                 syncCalendarBounds();
                 updateBookingDateReadout();
+                updateSelectedPeriodsSummary();
                 updateQuotaBadge();
             }
             window.scrollTo({ top: 0, behavior: "smooth" });
@@ -753,7 +832,7 @@
             const isLab = slotCategory.value === "lab";
             document.getElementById("batchWrap").style.display = isLab ? "block" : "none";
             document.getElementById("labBlockWrap").style.display = isLab ? "block" : "none";
-            document.getElementById("theoryPeriodWrap").style.display = isLab ? "none" : "block";
+            document.getElementById("theoryPeriodsWrap").style.display = isLab ? "none" : "block";
             hideSubmitButton();
         });
 
@@ -804,6 +883,7 @@
             hideSubmitButton();
             syncCalendarBounds();
             updateBookingDateReadout();
+            updateSelectedPeriodsSummary();
             startSessionTimer();
             renderPersonalTimetable();
             switchLecturerViewport("timetable");
@@ -829,7 +909,10 @@
                 const dateVal = b.bookingDate || (b.days && b.days[0]) || "-";
                 const dayVal = b.dayName || (b.days && b.days[0]) || "";
                 const semSec = `${b.semester ? `Sem ${b.semester}` : "-"} / ${b.section || "-"}`;
-                const slotText = b.slotType === "lab" ? `Lab Block ${b.labBlock || "-"}` : `Period ${b.periodStart || "-"}`;
+                const periodList = Array.isArray(b.periods) && b.periods.length
+                    ? b.periods.map(p => PERIOD_LABELS[p] || p).join(", ")
+                    : (b.periodStart ? (PERIOD_LABELS[b.periodStart] || b.periodStart) : "-");
+                const slotText = b.slotType === "lab" ? `Lab Block ${b.labBlock || "-"}` : periodList;
                 return `
                     <tr>
                         <td>${escapeHtml(dateVal)} ${dayVal && dayVal !== dateVal ? `(${escapeHtml(dayVal)})` : ""}</td>
@@ -852,9 +935,10 @@
             const isLab = slotCategory.value === "lab";
             const bookingDate = bookingDateInput.value;
             const dayName = getDayNameFromIsoDate(bookingDate);
-            const periods = isLab ? LAB_BLOCKS[document.getElementById("labBlock").value] : [document.getElementById("periodStart").value];
-            const signature = JSON.stringify({ room, semester, section, batch, subject, isLab, bookingDate, periods });
-            return { room, semester, section, batch, subject, isLab, bookingDate, dayName, periods, signature };
+            const labBlock = document.getElementById("labBlock").value;
+            const periods = isLab ? (LAB_BLOCKS[labBlock] || []) : getCheckedPeriods();
+            const signature = JSON.stringify({ room, semester, section, batch, subject, isLab, bookingDate, labBlock, periods });
+            return { room, semester, section, batch, subject, isLab, bookingDate, dayName, labBlock, periods, signature };
         }
 
         function checkOccupancy() {
@@ -865,6 +949,7 @@
                 return { conflicts: [`Booking date must be within 2 weeks (${minIso} to ${maxIso}).`] };
             }
             if (!DAYS_ORDER.includes(dayName)) return { conflicts: [`${dayName} is a non-instructional day. Select Monday–Saturday.`] };
+            if (!periods.length) return { conflicts: ["Select at least 1 period (up to all 7 periods) for this date."] };
             if (!room || !timetableCache) return { conflicts: ["Enter a room number first."] };
 
             const conflicts = [];
@@ -872,14 +957,15 @@
             const dateOverrideForDay = timetableCache.dateOverrides?.[bookingDate] || {};
 
             for (const pStart of periods) {
+                const pLabel = PERIOD_LABELS[pStart] || pStart;
                 for (const secKey of Object.keys(sections)) {
                     const slot = dateOverrideForDay?.[secKey]?.[pStart] || sections[secKey]?.schedule?.[dayName]?.[pStart];
                     if (!slot) continue;
                     if (slot.type === "theory" && String(slot.room || "").toUpperCase() === room) {
-                        conflicts.push(`${dayName} ${pStart}: Sec ${secKey} (${slot.subject})`);
+                        conflicts.push(`${pLabel}: Sec ${secKey} (${slot.subject})`);
                     }
                     if (slot.type === "lab" && Object.values(slot.batches || {}).map(v => String(v).toUpperCase()).includes(room)) {
-                        conflicts.push(`${dayName} ${pStart}: Lab in Sec ${secKey}`);
+                        conflicts.push(`${pLabel}: Lab in Sec ${secKey}`);
                     }
                 }
                 const activeReq = bookingsCache.find(b =>
@@ -889,7 +975,7 @@
                     ((b.periods || []).includes(pStart) || b.periodStart === pStart)
                 );
                 if (activeReq && !isLab) {
-                    conflicts.push(`${bookingDate} (${dayName}): Requested by @${activeReq.teacherUsername} (${activeReq.status})`);
+                    conflicts.push(`${pLabel}: Requested by @${activeReq.teacherUsername} (${activeReq.status})`);
                 }
             }
             return { conflicts };
@@ -917,7 +1003,8 @@
 
             lastVerifiedFreeSignature = cfg.signature;
             submitBookingBtn.style.display = "inline-block";
-            box.innerHTML = `<strong style="color:#4ade80;">FREE</strong><br>${escapeHtml(cfg.bookingDate)} (${escapeHtml(cfg.dayName)}) is available (${usedInWindow + 1}/${MAX_BOOKINGS_PER_WINDOW} in 2-week window). You can now send your booking request.`;
+            const periodText = cfg.periods.map(p => PERIOD_LABELS[p] || p).join(", ");
+            box.innerHTML = `<strong style="color:#4ade80;">FREE</strong><br>${escapeHtml(cfg.bookingDate)} (${escapeHtml(cfg.dayName)}) • <strong>${escapeHtml(periodText)}</strong> available (${usedInWindow + 1}/${MAX_BOOKINGS_PER_WINDOW} in 2-week window).`;
         });
 
         submitBookingBtn.addEventListener("click", async () => {
@@ -936,13 +1023,18 @@
                 box.innerHTML = `<span style="color:#fde047;">Select a Monday–Saturday date between ${escapeHtml(minIso)} and ${escapeHtml(maxIso)}.</span>`;
                 return;
             }
+            if (!cfg.periods.length) {
+                hideSubmitButton();
+                box.innerHTML = `<span style="color:#fde047;">Select at least 1 period (up to all 7) for this date.</span>`;
+                return;
+            }
             if (!cfg.room || !cfg.subject || !cfg.semester) {
                 box.innerHTML = `<span style="color:#fde047;">Room number, semester (1–8), and subject name are required.</span>`;
                 return;
             }
             if (usedInWindow >= MAX_BOOKINGS_PER_WINDOW) {
                 hideSubmitButton();
-                box.innerHTML = `<strong style="color:#f87171;">BOOKING BLOCKED</strong> — Limit is ${MAX_BOOKINGS_PER_WINDOW} classes/labs per 2 weeks (${escapeHtml(minIso)} to ${escapeHtml(maxIso)}).`;
+                box.innerHTML = `<strong style="color:#f87171;">BOOKING BLOCKED</strong> — Limit is ${MAX_BOOKINGS_PER_WINDOW} bookings per 2 weeks (${escapeHtml(minIso)} to ${escapeHtml(maxIso)}).`;
                 return;
             }
 
@@ -958,8 +1050,9 @@
                     batch: cfg.batch,
                     subject: cfg.subject,
                     slotType: cfg.isLab ? "lab" : "theory",
-                    periodStart: document.getElementById("periodStart").value,
-                    labBlock: document.getElementById("labBlock").value,
+                    periods: cfg.periods,
+                    periodStart: cfg.periods[0],
+                    labBlock: cfg.labBlock,
                     bookingDate: cfg.bookingDate,
                     dayName: cfg.dayName
                 })
@@ -967,7 +1060,7 @@
             const data = await res.json();
             hideSubmitButton();
             box.innerHTML = res.ok
-                ? `<strong style="color:#4ade80;">REQUEST SENT</strong> — Booked for <strong>${escapeHtml(cfg.bookingDate)} (${escapeHtml(cfg.dayName)})</strong> • Sem <strong>${escapeHtml(cfg.semester)}</strong> only. Waiting for admin approval.`
+                ? `<strong style="color:#4ade80;">REQUEST SENT</strong> — Booked for <strong>${escapeHtml(cfg.bookingDate)} (${escapeHtml(cfg.dayName)})</strong> • <strong>${escapeHtml(cfg.periods.map(p => PERIOD_LABELS[p] || p).join(", "))}</strong> only. Waiting for admin approval.`
                 : `<strong style="color:#f87171;">ERROR</strong> — ${escapeHtml(data.message)}`;
             await loadMyBookings();
         });
@@ -975,6 +1068,7 @@
         (function initSession() {
             syncCalendarBounds();
             updateBookingDateReadout();
+            updateSelectedPeriodsSummary();
             const savedToken = localStorage.getItem(TOKEN_KEY);
             if (!savedToken) return;
             try {
