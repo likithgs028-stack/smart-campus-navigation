@@ -664,32 +664,39 @@ app.patch("/api/admin/bookings/:id", requireAdmin, async (req, res) => {
                     ? booking.periods
                     : [booking.periodStart].filter(Boolean));
 
+            const sections = tt?.sections || {};
+            const dept = String(booking.department || "CSE").toUpperCase();
+            const sem = String(booking.semester || "");
+            const sec = String(booking.section || "").toUpperCase();
+            const compositeKey = sem ? `${dept}_${sem}_${sec}` : sec;
+            const targetKey = sections[compositeKey] ? compositeKey : (sections[sec] ? sec : compositeKey);
+
             if (booking.bookingDate) {
                 const dateOverrides = tt?.dateOverrides || {};
                 dateOverrides[booking.bookingDate] = dateOverrides[booking.bookingDate] || {};
-                dateOverrides[booking.bookingDate][booking.section] = dateOverrides[booking.bookingDate][booking.section] || {};
+                dateOverrides[booking.bookingDate][targetKey] = dateOverrides[booking.bookingDate][targetKey] || {};
 
                 const baseDay = booking.dayName || getDayNameFromIsoDate(booking.bookingDate);
-                const baseSecSchedule = tt?.sections?.[booking.section]?.schedule?.[baseDay] || {};
+                const baseSecSchedule = sections[targetKey]?.schedule?.[baseDay] || {};
 
                 for (const pStart of periods) {
                     if (booking.slotType === "lab") {
                         const existingBatches =
-                            dateOverrides[booking.bookingDate][booking.section][pStart]?.batches ||
+                            dateOverrides[booking.bookingDate][targetKey][pStart]?.batches ||
                             baseSecSchedule[pStart]?.batches ||
                             {};
                         const batches = booking.batch
                             ? { ...existingBatches, [booking.batch]: booking.roomNumber }
                             : existingBatches;
                         const existingBatchSubjects =
-                            dateOverrides[booking.bookingDate][booking.section][pStart]?.batchSubjects ||
+                            dateOverrides[booking.bookingDate][targetKey][pStart]?.batchSubjects ||
                             baseSecSchedule[pStart]?.batchSubjects ||
                             {};
                         const batchSubjects = booking.batch && booking.subject
                             ? { ...existingBatchSubjects, [booking.batch]: booking.subject }
                             : existingBatchSubjects;
 
-                        dateOverrides[booking.bookingDate][booking.section][pStart] = {
+                        dateOverrides[booking.bookingDate][targetKey][pStart] = {
                             type: "lab",
                             subject: booking.subject,
                             batches,
@@ -698,7 +705,7 @@ app.patch("/api/admin/bookings/:id", requireAdmin, async (req, res) => {
                             bookedBy: booking.teacherUsername
                         };
                     } else {
-                        dateOverrides[booking.bookingDate][booking.section][pStart] = {
+                        dateOverrides[booking.bookingDate][targetKey][pStart] = {
                             type: "theory",
                             subject: booking.subject,
                             room: booking.roomNumber,
@@ -710,22 +717,22 @@ app.patch("/api/admin/bookings/:id", requireAdmin, async (req, res) => {
 
                 await ttCol.updateOne({ _id: "active_timetable" }, { $set: { dateOverrides } });
             } else {
-                const sec = tt?.sections?.[booking.section];
-                if (sec) {
-                    sec.schedule = sec.schedule || {};
+                const secDoc = sections[targetKey];
+                if (secDoc) {
+                    secDoc.schedule = secDoc.schedule || {};
                     for (const day of booking.days || []) {
-                        sec.schedule[day] = sec.schedule[day] || {};
+                        secDoc.schedule[day] = secDoc.schedule[day] || {};
                         for (const pStart of periods) {
                             if (booking.slotType === "lab") {
-                                const existing = sec.schedule[day][pStart]?.batches || {};
+                                const existing = secDoc.schedule[day][pStart]?.batches || {};
                                 const batches = booking.batch ? { ...existing, [booking.batch]: booking.roomNumber } : existing;
-                                sec.schedule[day][pStart] = { type: "lab", batches };
+                                secDoc.schedule[day][pStart] = { type: "lab", batches };
                             } else {
-                                sec.schedule[day][pStart] = { type: "theory", subject: booking.subject, room: booking.roomNumber };
+                                secDoc.schedule[day][pStart] = { type: "theory", subject: booking.subject, room: booking.roomNumber };
                             }
                         }
                     }
-                    await ttCol.updateOne({ _id: "active_timetable" }, { $set: { sections: tt.sections } });
+                    await ttCol.updateOne({ _id: "active_timetable" }, { $set: { sections } });
                 }
             }
         }

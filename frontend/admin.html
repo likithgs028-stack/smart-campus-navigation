@@ -73,34 +73,37 @@
     </nav>
 
     <main class="admin-wrap">
+        <!-- 1. LOGIN -->
         <section id="loginPanel" class="search-box">
             <h2>Admin Login</h2>
             <p>Enter password to create, edit, or delete theory periods, 2-period lab blocks, lecturer accounts, and slot bookings.</p>
             <label for="adminPassword">Password</label>
             <input type="password" id="adminPassword" placeholder="Enter admin password">
-            <button onclick="login()">Unlock Timetable Editor</button>
-            <button class="btn-secondary" onclick="togglePanels('resetPanel')">Forgot Password? (Single-Number OTP)</button>
-            <p id="loginMsg" style="margin-top:1rem;"></p>
+            <button type="button" onclick="login()">Unlock Timetable Editor</button>
+            <button type="button" class="btn-secondary" onclick="togglePanels('resetPanel')">Forgot Password? (Single-Number OTP)</button>
+            <p id="loginMsg" style="margin-top:1rem; color:#fde68a;"></p>
         </section>
 
+        <!-- 2. SINGLE-NUMBER PASSWORD RESET -->
         <section id="resetPanel" class="search-box hidden">
             <h2>Reset Password</h2>
             <p>Only the single registered recovery number can request a reset OTP.</p>
             <label for="recoveryPhone">Registered Phone Number</label>
             <input type="tel" id="recoveryPhone" placeholder="+91XXXXXXXXXX">
-            <button onclick="requestOtp()">Send OTP</button>
+            <button type="button" onclick="requestOtp()">Send OTP</button>
 
             <div id="otpStep" class="hidden">
                 <label for="otpInput">6-Digit OTP</label>
                 <input type="text" id="otpInput" placeholder="Enter OTP">
                 <label for="newPassword">New Password</label>
                 <input type="password" id="newPassword" placeholder="At least 6 characters">
-                <button onclick="confirmReset()">Update Password</button>
+                <button type="button" onclick="confirmReset()">Update Password</button>
             </div>
-            <button class="btn-secondary" onclick="togglePanels('loginPanel')">Back to Login</button>
+            <button type="button" class="btn-secondary" onclick="togglePanels('loginPanel')">Back to Login</button>
             <p id="resetMsg" style="margin-top:1rem;"></p>
         </section>
 
+        <!-- 3. TIMETABLE EDITOR -->
         <section id="editorPanel" class="availability-box hidden" style="max-width:1120px;">
             <div class="editor-header-row">
                 <h2>Timetable Editor</h2>
@@ -153,102 +156,108 @@
                 </div>
             </div>
 
-            <div id="adminTimetableMeta" style="margin-top:0.85rem; color:#94a3b8; font-size:0.88rem;"></div>
-
-            <div class="timetable-grid-wrap">
-                <table class="admin-timetable">
-                    <thead>
-                        <tr>
-                            <th>Period</th>
-                            <th>Monday</th>
-                            <th>Tuesday</th>
-                            <th>Wednesday</th>
-                            <th>Thursday</th>
-                            <th>Friday</th>
-                            <th>Saturday</th>
-                        </tr>
-                    </thead>
-                    <tbody id="adminTimetableBody">
-                        <tr><td colspan="7" style="color:#94a3b8;">Select Branch, Semester, and Section to view and edit the timetable.</td></tr>
-                    </tbody>
-                </table>
+            <div id="adminTimetablePrompt" style="margin-top:1rem; color:#94a3b8; font-size:0.9rem;">
+                Select Branch, Semester, and Section to view and edit the timetable.
             </div>
 
-            <div id="adminSlotFormSection" class="hidden" style="margin-top:2rem; padding-top:1.25rem; border-top:1px solid rgba(255,255,255,0.14);">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
-                    <h3 id="editorFormTitle" style="margin:0;">Add / Edit / Modify Timetable Slot</h3>
-                    <button class="mini-btn btn-secondary" type="button" onclick="clearEditorForm()">Clear Form</button>
+            <!-- Grid & Editor Controls (Both Hidden Until Branch + Sem + Section Are Selected) -->
+            <div id="adminGridContainer" class="hidden">
+                <div id="adminTimetableMeta" style="margin-top:0.85rem; color:#94a3b8; font-size:0.88rem;"></div>
+
+                <div class="timetable-grid-wrap">
+                    <table class="admin-timetable">
+                        <thead>
+                            <tr>
+                                <th>Period</th>
+                                <th>Monday</th>
+                                <th>Tuesday</th>
+                                <th>Wednesday</th>
+                                <th>Thursday</th>
+                                <th>Friday</th>
+                                <th>Saturday</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminTimetableBody"></tbody>
+                    </table>
                 </div>
 
-                <div class="row-2" style="margin-top:0.75rem;">
-                    <div>
-                        <label for="day">Day</label>
-                        <select id="day">
-                            <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
-                            <option>Thursday</option><option>Friday</option><option>Saturday</option>
-                        </select>
+                <div id="adminSlotFormSection" style="margin-top:2rem; padding-top:1.25rem; border-top:1px solid rgba(255,255,255,0.14);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+                        <h3 id="editorFormTitle" style="margin:0;">Add / Edit / Modify Timetable Slot</h3>
+                        <button class="mini-btn btn-secondary" type="button" onclick="clearEditorForm()">Clear Form</button>
                     </div>
-                    <div>
-                        <label for="slotType">Slot Type</label>
-                        <select id="slotType" onchange="toggleSlotInputs()">
-                            <option value="theory">Theory (1 Period)</option>
-                            <option value="lab">Lab (2 Continuous Periods)</option>
-                        </select>
-                    </div>
-                </div>
 
-                <div id="theoryInputs" class="row-2">
-                    <div>
-                        <label for="periodStart">Period</label>
-                        <select id="periodStart">
-                            <option value="09:00">Period 1 (09:00 - 09:55)</option>
-                            <option value="09:55">Period 2 (09:55 - 10:50)</option>
-                            <option value="11:10">Period 3 (11:10 - 12:05)</option>
-                            <option value="12:05">Period 4 (12:05 - 13:00)</option>
-                            <option value="13:45">Period 5 (13:45 - 14:40)</option>
-                            <option value="14:40">Period 6 (14:40 - 15:35)</option>
-                            <option value="15:35">Period 7 (15:35 - 16:30)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="subject">Subject</label>
-                        <input type="text" id="subject" placeholder="e.g. CN, CGIP, RMIPR">
-                    </div>
-                    <div>
-                        <label for="theoryRoom">Classroom</label>
-                        <input type="text" id="theoryRoom" placeholder="e.g. C326">
-                    </div>
-                </div>
-
-                <div id="labInputs" class="hidden">
-                    <div class="row-2">
+                    <div class="row-2" style="margin-top:0.75rem;">
                         <div>
-                            <label for="labBlock">2-Period Continuous Lab Block</label>
-                            <select id="labBlock">
-                                <option value="1-2">Periods 1–2 (09:00 - 10:50)</option>
-                                <option value="3-4">Periods 3–4 (11:10 - 13:00)</option>
-                                <option value="5-6">Periods 5–6 (13:45 - 15:35)</option>
-                                <option value="6-7">Periods 6–7 (14:40 - 16:30)</option>
+                            <label for="day">Day</label>
+                            <select id="day">
+                                <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+                                <option>Thursday</option><option>Friday</option><option>Saturday</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="slotType">Slot Type</label>
+                            <select id="slotType" onchange="toggleSlotInputs()">
+                                <option value="theory">Theory (1 Period)</option>
+                                <option value="lab">Lab (2 Continuous Periods)</option>
                             </select>
                         </div>
                     </div>
-                    <div class="row-2">
-                        <div><label>Batch 1 Code (e.g. C1)</label><input type="text" id="b1Code" placeholder="C1"></div>
-                        <div><label>Batch 1 Lab Room</label><input type="text" id="b1Room" placeholder="C117"></div>
-                        <div><label>Batch 2 Code (e.g. C2)</label><input type="text" id="b2Code" placeholder="C2"></div>
-                        <div><label>Batch 2 Lab Room</label><input type="text" id="b2Room" placeholder="C108"></div>
-                    </div>
-                </div>
 
-                <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-top:1rem;">
-                    <button style="flex:1; min-width:220px; margin-top:0;" type="button" onclick="saveSlot()">Save / Update Timetable</button>
-                    <button id="deleteSelectedSlotBtn" class="btn-secondary" style="width:auto; min-width:170px; margin-top:0; background:#991b1b !important;" type="button" onclick="deleteSelectedSlot()">Delete Selected Slot</button>
+                    <div id="theoryInputs" class="row-2">
+                        <div>
+                            <label for="periodStart">Period</label>
+                            <select id="periodStart">
+                                <option value="09:00">Period 1 (09:00 - 09:55)</option>
+                                <option value="09:55">Period 2 (09:55 - 10:50)</option>
+                                <option value="11:10">Period 3 (11:10 - 12:05)</option>
+                                <option value="12:05">Period 4 (12:05 - 13:00)</option>
+                                <option value="13:45">Period 5 (13:45 - 14:40)</option>
+                                <option value="14:40">Period 6 (14:40 - 15:35)</option>
+                                <option value="15:35">Period 7 (15:35 - 16:30)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="subject">Subject</label>
+                            <input type="text" id="subject" placeholder="e.g. CN, CGIP, RMIPR">
+                        </div>
+                        <div>
+                            <label for="theoryRoom">Classroom</label>
+                            <input type="text" id="theoryRoom" placeholder="e.g. C326">
+                        </div>
+                    </div>
+
+                    <div id="labInputs" class="hidden">
+                        <div class="row-2">
+                            <div>
+                                <label for="labBlock">2-Period Continuous Lab Block</label>
+                                <select id="labBlock">
+                                    <option value="1-2">Periods 1–2 (09:00 - 10:50)</option>
+                                    <option value="3-4">Periods 3–4 (11:10 - 13:00)</option>
+                                    <option value="5-6">Periods 5–6 (13:45 - 15:35)</option>
+                                    <option value="6-7">Periods 6–7 (14:40 - 16:30)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row-2">
+                            <div><label>Batch 1 Code (e.g. C1)</label><input type="text" id="b1Code" placeholder="C1"></div>
+                            <div><label>Batch 1 Lab Room</label><input type="text" id="b1Room" placeholder="C117"></div>
+                            <div><label>Batch 2 Code (e.g. C2)</label><input type="text" id="b2Code" placeholder="C2"></div>
+                            <div><label>Batch 2 Lab Room</label><input type="text" id="b2Room" placeholder="C108"></div>
+                        </div>
+                    </div>
+
+                    <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-top:1rem;">
+                        <button style="flex:1; min-width:220px; margin-top:0;" type="button" onclick="saveSlot()">Save / Update Timetable</button>
+                        <button id="deleteSelectedSlotBtn" class="btn-secondary" style="width:auto; min-width:170px; margin-top:0; background:#991b1b !important;" type="button" onclick="deleteSelectedSlot()">Delete Selected Slot</button>
+                    </div>
+                    <p id="editorMsg" style="margin-top:0.75rem; color:#2dd4bf;"></p>
                 </div>
-                <p id="editorMsg" style="margin-top:0.75rem; color:#2dd4bf;"></p>
             </div>
         </section>
 
-        <section id="lecturerPanel" class="availability-box hidden">
+        <!-- 4. LECTURER ACCOUNTS & BOOKING REQUESTS VIEW -->
+        <section id="lecturerPanel" class="availability-box hidden" style="max-width:1120px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
                 <h2>Lecturer Accounts & Slot Bookings</h2>
                 <div style="display:flex; gap:0.5rem;">
@@ -290,7 +299,7 @@
 
         let timetableDoc = null;
         let selectedCell = null;
-        let isLoadingTimetable = false;
+        let loadPromise = null;
 
         (function initSectionDropdown() {
             const sel = document.getElementById("sec");
@@ -393,27 +402,30 @@
         }
 
         async function loadTimetable(showFeedback = false) {
-            isLoadingTimetable = true;
-            try {
-                const res = await fetch(`${API_BASE}/timetable?_=${Date.now()}`, { cache: "no-store" });
-                const json = await res.json().catch(() => ({}));
-                if (!res.ok || json.status !== "success" || !json.data) {
-                    throw new Error(json.message || `HTTP ${res.status}`);
+            if (loadPromise && !showFeedback) return loadPromise;
+
+            loadPromise = (async () => {
+                try {
+                    const res = await fetch(`${API_BASE}/timetable?_=${Date.now()}`, { cache: "no-store" });
+                    const json = await res.json().catch(() => ({}));
+                    if (!res.ok || json.status !== "success" || !json.data) {
+                        throw new Error(json.message || `HTTP ${res.status}`);
+                    }
+                    timetableDoc = json.data;
+                    renderAdminTimetable();
+                    if (showFeedback) {
+                        document.getElementById("editorMsg").textContent = "Live timetable refreshed from server.";
+                    }
+                } catch (err) {
+                    const msg = err.message || "Unable to fetch timetable";
+                    document.getElementById("adminTimetablePrompt").innerHTML =
+                        `<span style="color:#f87171;">Failed to load timetable (${escapeHtml(msg)}). Click <strong>Refresh Live Data</strong>.</span>`;
+                } finally {
+                    loadPromise = null;
                 }
-                timetableDoc = json.data;
-                renderAdminTimetable();
-                if (showFeedback) {
-                    document.getElementById("editorMsg").textContent = "Live timetable refreshed from server.";
-                }
-            } catch (err) {
-                const msg = err.message || "Unable to fetch timetable";
-                document.getElementById("adminTimetableMeta").innerHTML =
-                    `<span style="color:#f87171;">Failed to load timetable: ${escapeHtml(msg)}</span>`;
-                document.getElementById("adminTimetableBody").innerHTML =
-                    `<tr><td colspan="7" style="color:#f87171;">Error loading timetable (${escapeHtml(msg)}). Click <strong>Refresh Live Data</strong>.</td></tr>`;
-            } finally {
-                isLoadingTimetable = false;
-            }
+            })();
+
+            return loadPromise;
         }
 
         function extractScheduleObj(sectionRecord) {
@@ -433,35 +445,31 @@
 
             const sections = timetableDoc?.sections || {};
             const keys = Object.keys(sections);
+            const composite = `${branch}_${sem}_${sec}`;
             const candidates = [
-                `${branch}_${sem}_${sec}`,
+                composite,
                 `${branch}-${sem}-${sec}`,
-                `${branch}${sem}${sec}`,
-                sec
+                `${branch}${sem}${sec}`
             ];
+
+            // Default seeded timetable.json uses short section keys ("A", "B", "C", "D") for CSE Sem 5
+            const docDept = String(timetableDoc?.department || "CSE").toUpperCase();
+            const docSem = String(timetableDoc?.semester || "5");
+            if (branch.toUpperCase() === docDept && String(sem) === docSem) {
+                candidates.push(sec);
+            }
+
             for (const k of candidates) {
                 const sched = extractScheduleObj(sections[k]);
                 if (sched) return { key: k, schedule: sched, matched: true };
             }
-            const wanted = `${branch}_${sem}_${sec}`.toUpperCase();
-            const exactCI = keys.find(k => String(k).toUpperCase() === wanted);
+
+            const exactCI = keys.find(k => String(k).toUpperCase() === composite.toUpperCase());
             if (exactCI && extractScheduleObj(sections[exactCI])) {
                 return { key: exactCI, schedule: extractScheduleObj(sections[exactCI]), matched: true };
             }
-            const secUpper = String(sec).toUpperCase();
-            const branchUpper = String(branch).toUpperCase();
-            const suffixMatch = keys.find(k => {
-                const ku = String(k).toUpperCase();
-                return ku.startsWith(`${branchUpper}_`) && (ku.endsWith(`_${secUpper}`) || ku.endsWith(secUpper));
-            });
-            if (suffixMatch && extractScheduleObj(sections[suffixMatch])) {
-                return { key: suffixMatch, schedule: extractScheduleObj(sections[suffixMatch]), matched: true };
-            }
-            const anySecMatch = keys.find(k => String(k).toUpperCase().endsWith(`_${secUpper}`) || String(k).toUpperCase() === secUpper);
-            if (anySecMatch && extractScheduleObj(sections[anySecMatch])) {
-                return { key: anySecMatch, schedule: extractScheduleObj(sections[anySecMatch]), matched: true };
-            }
-            return { key: `${branch}_${sem}_${sec}`, schedule: {}, matched: false };
+
+            return { key: composite, schedule: {}, matched: false };
         }
 
         function getLabSignature(slot) {
@@ -494,17 +502,20 @@
             const branch = document.getElementById("adminBranch").value;
             const sem = document.getElementById("adminSem").value;
             const sec = document.getElementById("sec").value;
-            const formSection = document.getElementById("adminSlotFormSection");
+            const promptEl = document.getElementById("adminTimetablePrompt");
+            const containerEl = document.getElementById("adminGridContainer");
 
             if (!branch || !sem || !sec) {
-                formSection.classList.add("hidden");
-                renderAdminTimetable();
+                containerEl.classList.add("hidden");
+                promptEl.classList.remove("hidden");
+                promptEl.textContent = "Select Branch, Semester, and Section to view and edit the timetable.";
                 return;
             }
 
-            if (!timetableDoc && !isLoadingTimetable) {
-                document.getElementById("adminTimetableBody").innerHTML =
-                    `<tr><td colspan="7" style="color:#94a3b8;">Loading timetable from server...</td></tr>`;
+            if (!timetableDoc) {
+                containerEl.classList.add("hidden");
+                promptEl.classList.remove("hidden");
+                promptEl.textContent = "Loading timetable from server...";
                 await loadTimetable(false);
                 return;
             }
@@ -513,30 +524,33 @@
         }
 
         function renderAdminTimetable() {
-            const tbody = document.getElementById("adminTimetableBody");
-            const meta = document.getElementById("adminTimetableMeta");
-            const formSection = document.getElementById("adminSlotFormSection");
             const branch = document.getElementById("adminBranch").value;
             const sem = document.getElementById("adminSem").value;
             const sec = document.getElementById("sec").value;
+            const promptEl = document.getElementById("adminTimetablePrompt");
+            const containerEl = document.getElementById("adminGridContainer");
+            const tbody = document.getElementById("adminTimetableBody");
+            const meta = document.getElementById("adminTimetableMeta");
 
             if (!branch || !sem || !sec) {
-                meta.textContent = "";
-                formSection.classList.add("hidden");
-                tbody.innerHTML = `<tr><td colspan="7" style="color:#94a3b8;">Select Branch, Semester, and Section to view and edit the timetable.</td></tr>`;
+                containerEl.classList.add("hidden");
+                promptEl.classList.remove("hidden");
+                promptEl.textContent = "Select Branch, Semester, and Section to view and edit the timetable.";
                 return;
             }
 
             if (!timetableDoc) {
-                formSection.classList.add("hidden");
-                tbody.innerHTML = `<tr><td colspan="7" style="color:#94a3b8;">Loading timetable...</td></tr>`;
+                containerEl.classList.add("hidden");
+                promptEl.classList.remove("hidden");
+                promptEl.textContent = "Loading timetable from server...";
                 return;
             }
 
+            promptEl.classList.add("hidden");
+            containerEl.classList.remove("hidden");
+
             const { key, schedule, matched } = resolveAdminSectionKey();
-            const availKeys = Object.keys(timetableDoc?.sections || {});
-            meta.innerHTML = `Showing <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(sec)}</strong> (key: <code>${escapeHTML(key)}</code>${matched ? "" : ` • DB keys: ${escapeHtml(availKeys.join(", ") || "none")}`})`;
-            formSection.classList.remove("hidden");
+            meta.innerHTML = `Editing <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(sec)}</strong> (DB key: <code>${escapeHTML(key)}</code>${matched ? "" : " — new timetable, click any cell to add slots"})`;
 
             const skipCells = new Set();
             const rowsHtml = PERIOD_ROWS.map((row, rowIdx) => {
@@ -767,6 +781,7 @@
                 const whenText = b.bookingDate
                     ? `${b.bookingDate}${dayLabel ? ` (${dayLabel})` : ""} • Single Date`
                     : `${(b.days || []).join(", ")} • W${(b.weeks || []).join(", W")}`;
+                const semSec = `${b.semester ? `Sem ${b.semester} ` : ""}${b.section || "-"}`;
                 const actionsHtml = b.status === "pending"
                     ? `
                         <div style="display:flex; gap:0.5rem;">
@@ -779,7 +794,7 @@
                     <div class="slot-card">
                         <div>
                             <strong>@${escapeHtml(b.teacherUsername)}</strong> → <strong>${escapeHtml(b.roomNumber)}</strong>
-                            (${escapeHtml(b.section || "-")} • ${escapeHtml(b.subject)} • ${escapeHtml(whenText)})
+                            (${escapeHtml(semSec)} • ${escapeHtml(b.subject)} • ${escapeHtml(whenText)})
                             <span class="badge ${escapeHtml(b.status)}">${escapeHtml(b.status)}</span>
                         </div>
                         ${actionsHtml}
