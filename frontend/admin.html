@@ -31,8 +31,12 @@
         }
         .editor-header-row h2 { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
         .timetable-grid-wrap { width: 100%; overflow-x: auto; margin-top: 1rem; }
-        .admin-timetable { width: 100%; border-collapse: collapse; font-size: 0.84rem; min-width: 840px; }
+        .admin-timetable { width: 100%; border-collapse: collapse; font-size: 0.84rem; min-width: 840px; display: table !important; }
+        .admin-timetable thead { display: table-header-group !important; }
+        .admin-timetable tbody { display: table-row-group !important; }
+        .admin-timetable tr { display: table-row !important; }
         .admin-timetable th, .admin-timetable td {
+            display: table-cell !important;
             border: 1px solid rgba(255,255,255,0.14);
             padding: 0.55rem 0.6rem;
             text-align: left;
@@ -87,7 +91,6 @@
     </nav>
 
     <main class="admin-wrap">
-        <!-- 1. LOGIN -->
         <section id="loginPanel" class="search-box">
             <h2>Admin Login</h2>
             <p>Enter password to create, edit, or delete theory periods, 2-period lab blocks, lecturer accounts, and slot bookings.</p>
@@ -98,7 +101,6 @@
             <p id="loginMsg" style="margin-top:1rem; color:#fde68a;"></p>
         </section>
 
-        <!-- 2. SINGLE-NUMBER PASSWORD RESET -->
         <section id="resetPanel" class="search-box hidden">
             <h2>Reset Password</h2>
             <p>Only the single registered recovery number can request a reset OTP.</p>
@@ -117,7 +119,6 @@
             <p id="resetMsg" style="margin-top:1rem;"></p>
         </section>
 
-        <!-- 3. TIMETABLE EDITOR -->
         <section id="editorPanel" class="availability-box hidden" style="max-width:1120px;">
             <div class="editor-header-row">
                 <h2>Timetable Editor</h2>
@@ -174,7 +175,6 @@
                 Select Branch, Semester, and Section to view and edit the timetable.
             </div>
 
-            <!-- Grid & Editor Controls (Both Hidden Until Branch + Sem + Section Are Selected) -->
             <div id="adminGridContainer" class="hidden">
                 <div id="adminTimetableMeta" style="margin-top:0.85rem; color:#94a3b8; font-size:0.88rem;"></div>
 
@@ -270,7 +270,6 @@
             </div>
         </section>
 
-        <!-- 4. LECTURER ACCOUNTS & BOOKING REQUESTS VIEW -->
         <section id="lecturerPanel" class="availability-box hidden" style="max-width:1120px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
                 <h2>Lecturer Accounts & Slot Bookings</h2>
@@ -337,6 +336,7 @@
                 "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
             }[ch]));
         }
+        const escapeHTML = escapeHtml;
 
         function formatLocalIsoDate(dateObj) {
             const yyyy = dateObj.getFullYear();
@@ -460,6 +460,7 @@
                     }
                 } catch (err) {
                     const msg = err.message || "Unable to fetch timetable";
+                    document.getElementById("adminTimetablePrompt").classList.remove("hidden");
                     document.getElementById("adminTimetablePrompt").innerHTML =
                         `<span style="color:#f87171;">Failed to load timetable (${escapeHtml(msg)}). Click <strong>Refresh Live Data</strong>.</span>`;
                 } finally {
@@ -488,11 +489,7 @@
             const sections = timetableDoc?.sections || {};
             const keys = Object.keys(sections);
             const composite = `${branch}_${sem}_${sec}`;
-            const candidates = [
-                composite,
-                `${branch}-${sem}-${sec}`,
-                `${branch}${sem}${sec}`
-            ];
+            const candidates = [composite, `${branch}-${sem}-${sec}`, `${branch}${sem}${sec}`];
 
             const docDept = String(timetableDoc?.department || "CSE").toUpperCase();
             const docSem = String(timetableDoc?.semester || "5");
@@ -516,7 +513,7 @@
         function getEffectiveSlotEntry(schedule, resolvedKey, section, day, periodStart, weekDates, todayIso) {
             const baseSlot = schedule?.[day]?.[periodStart] || null;
             const isoDate = weekDates[day];
-            const dateOverrides = timetableDataDateOverrides()?.[isoDate] || {};
+            const dateOverrides = timetableDoc?.dateOverrides?.[isoDate] || {};
             const secUpper = String(section || "").toUpperCase();
             const resUpper = String(resolvedKey || "").toUpperCase();
 
@@ -528,17 +525,9 @@
                 null;
 
             if (overrideSlot) {
-                return {
-                    slot: overrideSlot,
-                    isOverride: true,
-                    isTodayOverride: isoDate === todayIso
-                };
+                return { slot: overrideSlot, isOverride: true, isTodayOverride: isoDate === todayIso };
             }
             return { slot: baseSlot, isOverride: false, isTodayOverride: false };
-        }
-
-        function timetableDataDateOverrides() {
-            return timetableDoc?.dateOverrides || {};
         }
 
         function getLabSignature(slot) {
@@ -631,73 +620,77 @@
             promptEl.classList.add("hidden");
             containerEl.classList.remove("hidden");
 
-            const { key, schedule, matched } = resolveAdminSectionKey();
-            const weekDates = getCurrentWeekDatesByDay();
-            const todayIso = getTodayIsoDate();
+            try {
+                const { key, schedule, matched } = resolveAdminSectionKey();
+                const weekDates = getCurrentWeekDatesByDay();
+                const todayIso = getTodayIsoDate();
 
-            meta.innerHTML = `Editing <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(sec)}</strong> (DB key: <code>${escapeHTML(key)}</code>${matched ? "" : " — new timetable, click any cell to add slots"})`;
+                meta.innerHTML = `Editing <strong>${escapeHtml(branch)}</strong> • Sem <strong>${escapeHtml(sem)}</strong> • Section <strong>${escapeHtml(sec)}</strong> (DB key: <code>${escapeHtml(key)}</code>${matched ? "" : " — new timetable, click any cell to add slots"})`;
 
-            thead.innerHTML = `
-                <tr>
-                    <th>Period</th>
-                    ${DAYS_ORDER.map(d => `<th>${d} <span style="color:#94a3b8; font-weight:400;">(${weekDates[d].slice(5)})</span></th>`).join("")}
-                </tr>
-            `;
+                thead.innerHTML = `
+                    <tr>
+                        <th>Period</th>
+                        ${DAYS_ORDER.map(d => `<th>${d} <span style="color:#94a3b8; font-weight:400;">(${weekDates[d].slice(5)})</span></th>`).join("")}
+                    </tr>
+                `;
 
-            const skipCells = new Set();
-            const rowsHtml = PERIOD_ROWS.map((row, rowIdx) => {
-                if (row.type === "break") {
-                    return `<tr class="break-row"><td>${row.label}</td><td colspan="6">Break</td></tr>`;
-                }
-                if (row.type === "lunch") {
-                    return `<tr class="lunch-row"><td>${row.label}</td><td colspan="6">Lunch Break</td></tr>`;
-                }
-
-                const nextRow = PERIOD_ROWS[rowIdx + 1];
-                const cellsHtml = DAYS_ORDER.map(day => {
-                    const skipKey = `${rowIdx}:${day}`;
-                    if (skipCells.has(skipKey)) return "";
-
-                    const entry = getEffectiveSlotEntry(schedule, key, sec, day, row.start, weekDates, todayIso);
-                    let rowspan = 1;
-                    let labBlock = "";
-
-                    if (entry.slot?.type === "lab" && nextRow?.type === "period") {
-                        const nextEntry = getEffectiveSlotEntry(schedule, key, sec, day, nextRow.start, weekDates, todayIso);
-                        const pairKey = `${row.start}|${nextRow.start}`;
-                        if (LAB_PAIR_TO_BLOCK[pairKey] && getLabSignature(entry.slot) === getLabSignature(nextEntry.slot)) {
-                            skipCells.add(`${rowIdx + 1}:${day}`);
-                            rowspan = 2;
-                            labBlock = LAB_PAIR_TO_BLOCK[pairKey];
-                        }
+                const skipCells = new Set();
+                const rowsHtml = PERIOD_ROWS.map((row, rowIdx) => {
+                    if (row.type === "break") {
+                        return `<tr class="break-row"><td>${row.label}</td><td colspan="6">Break</td></tr>`;
+                    }
+                    if (row.type === "lunch") {
+                        return `<tr class="lunch-row"><td>${row.label}</td><td colspan="6">Lunch Break</td></tr>`;
                     }
 
-                    const isSelected = selectedCell && selectedCell.day === day && selectedCell.startTime === row.start;
-                    const cls = [
-                        "editable-cell",
-                        isSelected ? "selected-cell" : "",
-                        entry.isTodayOverride ? "override-today-cell" : ""
-                    ].filter(Boolean).join(" ");
-                    const spanAttr = rowspan > 1 ? ` rowspan="${rowspan}" style="vertical-align:middle;"` : "";
-                    const deleteBtn = entry.slot
-                        ? `<button type="button" class="cell-btn danger" onclick="event.stopPropagation(); quickDeleteSlot('${day}', '${row.start}', '${labBlock}')">Delete</button>`
-                        : "";
+                    const nextRow = PERIOD_ROWS[rowIdx + 1];
+                    const cellsHtml = DAYS_ORDER.map(day => {
+                        const skipKey = `${rowIdx}:${day}`;
+                        if (skipCells.has(skipKey)) return "";
 
-                    return `
-                        <td class="${cls}"${spanAttr} onclick="selectCellForEdit('${day}', '${row.start}', '${labBlock}')">
-                            ${formatAdminSlotHtml(entry.slot, entry.isTodayOverride)}
-                            <div class="cell-actions">
-                                <button type="button" class="cell-btn" onclick="event.stopPropagation(); selectCellForEdit('${day}', '${row.start}', '${labBlock}')">${entry.slot ? "Edit" : "Add"}</button>
-                                ${deleteBtn}
-                            </div>
-                        </td>
-                    `;
+                        const entry = getEffectiveSlotEntry(schedule, key, sec, day, row.start, weekDates, todayIso);
+                        let rowspan = 1;
+                        let labBlock = "";
+
+                        if (entry.slot?.type === "lab" && nextRow?.type === "period") {
+                            const nextEntry = getEffectiveSlotEntry(schedule, key, sec, day, nextRow.start, weekDates, todayIso);
+                            const pairKey = `${row.start}|${nextRow.start}`;
+                            if (LAB_PAIR_TO_BLOCK[pairKey] && getLabSignature(entry.slot) === getLabSignature(nextEntry.slot)) {
+                                skipCells.add(`${rowIdx + 1}:${day}`);
+                                rowspan = 2;
+                                labBlock = LAB_PAIR_TO_BLOCK[pairKey];
+                            }
+                        }
+
+                        const isSelected = selectedCell && selectedCell.day === day && selectedCell.startTime === row.start;
+                        const cls = [
+                            "editable-cell",
+                            isSelected ? "selected-cell" : "",
+                            entry.isTodayOverride ? "override-today-cell" : ""
+                        ].filter(Boolean).join(" ");
+                        const spanAttr = rowspan > 1 ? ` rowspan="${rowspan}" style="vertical-align:middle;"` : "";
+                        const deleteBtn = entry.slot
+                            ? `<button type="button" class="cell-btn danger" onclick="event.stopPropagation(); quickDeleteSlot('${day}', '${row.start}', '${labBlock}')">Delete</button>`
+                            : "";
+
+                        return `
+                            <td class="${cls}"${spanAttr} onclick="selectCellForEdit('${day}', '${row.start}', '${labBlock}')">
+                                ${formatAdminSlotHtml(entry.slot, entry.isTodayOverride)}
+                                <div class="cell-actions">
+                                    <button type="button" class="cell-btn" onclick="event.stopPropagation(); selectCellForEdit('${day}', '${row.start}', '${labBlock}')">${entry.slot ? "Edit" : "Add"}</button>
+                                    ${deleteBtn}
+                                </div>
+                            </td>
+                        `;
+                    }).join("");
+
+                    return `<tr><td><strong>${row.label}</strong></td>${cellsHtml}</tr>`;
                 }).join("");
 
-                return `<tr><td><strong>${row.label}</strong></td>${cellsHtml}</tr>`;
-            }).join("");
-
-            tbody.innerHTML = rowsHtml;
+                tbody.innerHTML = rowsHtml;
+            } catch (err) {
+                tbody.innerHTML = `<tr><td colspan="7" style="color:#f87171;">Render error: ${escapeHtml(err.message)}</td></tr>`;
+            }
         }
 
         function selectCellForEdit(day, startTime, labBlock = "") {
