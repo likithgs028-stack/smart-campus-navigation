@@ -559,13 +559,16 @@ async function loadRooms() {
 async function loadTimetable() {
     try {
         const response = await fetch(`${API_BASE}/timetable?_=${Date.now()}`, { cache: "no-store" });
-        if (!response.ok) throw new Error("Unable to fetch timetable");
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const responseData = await response.json();
-        if (responseData.status !== "success") throw new Error("Timetable API error");
-
+        if (responseData.status !== "success" || !responseData.data) {
+            throw new Error("Invalid timetable payload");
+        }
         timetableData = responseData.data;
+        return null;
     } catch (error) {
         console.error("Timetable loading error:", error);
+        return error.message || "Unable to load timetable";
     }
 }
 
@@ -841,7 +844,7 @@ const ROOM_LAB_LABELS = {
 
 function getCurrentWeekDatesByDay() {
     const now = new Date();
-    const dayIdx = now.getDay(); // 0 = Sun, 1 = Mon ... 6 = Sat
+    const dayIdx = now.getDay();
     const mondayOffset = dayIdx === 0 ? -6 : 1 - dayIdx;
     const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + mondayOffset);
     const map = {};
@@ -1019,9 +1022,18 @@ async function renderStudentTimetable(forceRefresh = false) {
         return;
     }
 
+    let loadError = null;
     if (forceRefresh || !timetableData) {
         studentTimetableResult.innerHTML = "<p>Loading latest timetable from server...</p>";
-        await loadTimetable();
+        loadError = await loadTimetable();
+    }
+
+    if (!timetableData) {
+        studentTimetableResult.innerHTML = `
+            <p style="color:#f87171;">Unable to load timetable from server (${escapeHTML(loadError || "Network error")}).</p>
+            <p style="color:#94a3b8; font-size:0.88rem;">If Render just woke up, wait a few seconds and click <strong>Refresh Live Data</strong>.</p>
+        `;
+        return;
     }
 
     const { key, schedule } = resolveSectionSchedule(branch, sem, section);
@@ -1068,6 +1080,12 @@ async function renderStudentTimetable(forceRefresh = false) {
         </div>
     `;
 }
+
+loadStudentTimetableBtn?.addEventListener("click", () => renderStudentTimetable(true));
+refreshTimetableBtn?.addEventListener("click", () => renderStudentTimetable(true));
+studentBranch?.addEventListener("change", () => { if (studentSem?.value && studentSection?.value) renderStudentTimetable(false); });
+studentSem?.addEventListener("change", () => { if (studentBranch?.value && studentSection?.value) renderStudentTimetable(false); });
+studentSection?.addEventListener("change", () => { if (studentBranch?.value && studentSem?.value) renderStudentTimetable(false); });
 
 // =====================================
 // 13.5 LOAD CAMPUS GRAPH
