@@ -113,7 +113,7 @@
             <p id="resetMsg" style="margin-top:1rem;"></p>
         </section>
 
-        <!-- 3. TIMETABLE EDITOR (Student-Style Selector + Full Editable Grid + Controls Below) -->
+        <!-- 3. TIMETABLE EDITOR (Student-Style Selector + Full Editable Grid + Controls Revealed After Selection) -->
         <section id="editorPanel" class="availability-box hidden" style="max-width:1120px;">
             <div class="editor-header-row">
                 <h2>Timetable Editor</h2>
@@ -123,13 +123,13 @@
                 </div>
             </div>
             <p style="color:#94a3b8; font-size:0.9rem;">
-                Select Branch, Semester, and Section to view the student-style timetable. Click any cell to <strong>Edit / Modify</strong>, <strong>Add</strong>, or <strong>Delete</strong>.
+                Select Branch, Semester, and Section to load the timetable and unlock editing controls.
             </p>
 
             <div class="row-2">
                 <div>
                     <label for="adminBranch">Select Engineering Branch:</label>
-                    <select id="adminBranch" onchange="renderAdminTimetable()">
+                    <select id="adminBranch" onchange="handleSelectionChange()">
                         <option value="">Select branch</option>
                         <option value="CSE">Computer Science & Engineering (CSE)</option>
                         <option value="ISE">Information Science & Engineering (ISE)</option>
@@ -146,7 +146,7 @@
                 </div>
                 <div>
                     <label for="adminSem">Select Semester:</label>
-                    <select id="adminSem" onchange="renderAdminTimetable()">
+                    <select id="adminSem" onchange="handleSelectionChange()">
                         <option value="">Select semester</option>
                         <option value="1">Semester 1</option>
                         <option value="2">Semester 2</option>
@@ -160,7 +160,7 @@
                 </div>
                 <div>
                     <label for="sec">Select Section (A–Z):</label>
-                    <select id="sec" onchange="renderAdminTimetable()">
+                    <select id="sec" onchange="handleSelectionChange()">
                         <option value="">Select section</option>
                     </select>
                 </div>
@@ -183,13 +183,13 @@
                         </tr>
                     </thead>
                     <tbody id="adminTimetableBody">
-                        <tr><td colspan="7" style="color:#94a3b8;">Select Branch, Semester, and Section to load the timetable.</td></tr>
+                        <tr><td colspan="7" style="color:#94a3b8;">Select Branch, Semester, and Section to view and edit the timetable.</td></tr>
                     </tbody>
                 </table>
             </div>
 
-            <!-- Add / Edit / Modify / Update / Delete Controls Below Timetable -->
-            <div id="adminSlotFormSection" style="margin-top:2rem; padding-top:1.25rem; border-top:1px solid rgba(255,255,255,0.14);">
+            <!-- Add / Edit / Modify / Update / Delete Controls (Hidden Until Timetable Is Selected) -->
+            <div id="adminSlotFormSection" class="hidden" style="margin-top:2rem; padding-top:1.25rem; border-top:1px solid rgba(255,255,255,0.14);">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
                     <h3 id="editorFormTitle" style="margin:0;">Add / Edit / Modify Timetable Slot</h3>
                     <button class="mini-btn btn-secondary" type="button" onclick="clearEditorForm()">Clear Form</button>
@@ -305,9 +305,8 @@
         };
 
         let timetableDoc = null;
-        let selectedCell = null; // { day, startTime, labBlock }
+        let selectedCell = null;
 
-        // Populate A-Z section dropdown matching Student view
         (function initSectionDropdown() {
             const sel = document.getElementById("sec");
             for (let code = 65; code <= 90; code++) {
@@ -353,7 +352,7 @@
             togglePanels(panelId);
             if (panelId === "lecturerPanel") {
                 await Promise.all([loadTeachers(), loadBookings()]);
-            } else if (panelId === "editorPanel" && !timetableDoc) {
+            } else if (panelId === "editorPanel") {
                 await loadTimetable(false);
             }
         }
@@ -410,12 +409,18 @@
         }
 
         async function loadTimetable(showFeedback = false) {
-            const res = await fetch(`${API_BASE}/timetable?_=${Date.now()}`, { cache: "no-store" });
-            const json = await res.json();
-            timetableDoc = json.data;
-            renderAdminTimetable();
-            if (showFeedback) {
-                document.getElementById("editorMsg").textContent = "Live timetable refreshed from server.";
+            try {
+                const res = await fetch(`${API_BASE}/timetable?_=${Date.now()}`, { cache: "no-store" });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const json = await res.json();
+                timetableDoc = json.data || { sections: {} };
+                renderAdminTimetable();
+                if (showFeedback) {
+                    document.getElementById("editorMsg").textContent = "Live timetable refreshed from server.";
+                }
+            } catch (err) {
+                document.getElementById("adminTimetableMeta").innerHTML =
+                    `<span style="color:#f87171;">Failed to fetch timetable (${escapeHtml(err.message)}).</span>`;
             }
         }
 
@@ -478,26 +483,53 @@
             return escapeHtml(JSON.stringify(slot));
         }
 
+        async function handleSelectionChange() {
+            selectedCell = null;
+            const branch = document.getElementById("adminBranch").value;
+            const sem = document.getElementById("adminSem").value;
+            const sec = document.getElementById("sec").value;
+            const formSection = document.getElementById("adminSlotFormSection");
+
+            if (!branch || !sem || !sec) {
+                formSection.classList.add("hidden");
+                renderAdminTimetable();
+                return;
+            }
+
+            if (!timetableDoc) {
+                document.getElementById("adminTimetableBody").innerHTML =
+                    `<tr><td colspan="7" style="color:#94a3b8;">Loading timetable from server...</td></tr>`;
+                await loadTimetable(false);
+                return;
+            }
+
+            renderAdminTimetable();
+        }
+
         function renderAdminTimetable() {
             const tbody = document.getElementById("adminTimetableBody");
             const meta = document.getElementById("adminTimetableMeta");
+            const formSection = document.getElementById("adminSlotFormSection");
             const branch = document.getElementById("adminBranch").value;
             const sem = document.getElementById("adminSem").value;
             const sec = document.getElementById("sec").value;
 
             if (!branch || !sem || !sec) {
                 meta.textContent = "";
+                formSection.classList.add("hidden");
                 tbody.innerHTML = `<tr><td colspan="7" style="color:#94a3b8;">Select Branch, Semester, and Section to view and edit the timetable.</td></tr>`;
                 return;
             }
 
             if (!timetableDoc) {
+                formSection.classList.add("hidden");
                 tbody.innerHTML = `<tr><td colspan="7" style="color:#94a3b8;">Loading timetable...</td></tr>`;
                 return;
             }
 
             const { key, schedule } = resolveAdminSectionKey();
-            meta.innerHTML = `Editing <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(sec)}</strong> (key: <code>${escapeHTML(key)}</code>)`;
+            meta.innerHTML = `Showing <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(sec)}</strong> (key: <code>${escapeHTML(key)}</code>)`;
+            formSection.classList.remove("hidden");
 
             const skipCells = new Set();
             const rowsHtml = PERIOD_ROWS.map((row, rowIdx) => {
