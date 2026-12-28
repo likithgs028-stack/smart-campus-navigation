@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Timetable Admin | Dr. AIT</title>
+    <link rel="icon" href="data:,">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <style>
@@ -28,11 +29,7 @@
             padding-bottom: 0.75rem;
             margin-bottom: 0.75rem;
         }
-        .editor-header-row h2 {
-            border-bottom: none;
-            margin-bottom: 0;
-            padding-bottom: 0;
-        }
+        .editor-header-row h2 { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
         .timetable-grid-wrap { width: 100%; overflow-x: auto; margin-top: 1rem; }
         .admin-timetable { width: 100%; border-collapse: collapse; font-size: 0.84rem; min-width: 820px; }
         .admin-timetable th, .admin-timetable td {
@@ -44,15 +41,8 @@
         .admin-timetable th { background: rgba(30,41,59,0.95); color: #2dd4bf; }
         .admin-timetable td { background: rgba(15,23,42,0.72); color: #f8fafc; }
         .admin-timetable td.editable-cell { cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
-        .admin-timetable td.editable-cell:hover {
-            border-color: #2dd4bf;
-            background: rgba(13, 148, 136, 0.16);
-        }
-        .admin-timetable td.selected-cell {
-            outline: 2px solid #2dd4bf;
-            outline-offset: -2px;
-            background: rgba(13, 148, 136, 0.22);
-        }
+        .admin-timetable td.editable-cell:hover { border-color: #2dd4bf; background: rgba(13, 148, 136, 0.16); }
+        .admin-timetable td.selected-cell { outline: 2px solid #2dd4bf; outline-offset: -2px; background: rgba(13, 148, 136, 0.22); }
         .break-row td { background: rgba(250,204,21,0.16) !important; color: #fde047 !important; font-weight: 600; text-align: center; }
         .lunch-row td { background: rgba(56,189,248,0.16) !important; color: #bae6fd !important; font-weight: 600; text-align: center; }
         .cell-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.45rem; }
@@ -83,7 +73,6 @@
     </nav>
 
     <main class="admin-wrap">
-        <!-- 1. LOGIN -->
         <section id="loginPanel" class="search-box">
             <h2>Admin Login</h2>
             <p>Enter password to create, edit, or delete theory periods, 2-period lab blocks, lecturer accounts, and slot bookings.</p>
@@ -94,7 +83,6 @@
             <p id="loginMsg" style="margin-top:1rem;"></p>
         </section>
 
-        <!-- 2. SINGLE-NUMBER PASSWORD RESET -->
         <section id="resetPanel" class="search-box hidden">
             <h2>Reset Password</h2>
             <p>Only the single registered recovery number can request a reset OTP.</p>
@@ -113,7 +101,6 @@
             <p id="resetMsg" style="margin-top:1rem;"></p>
         </section>
 
-        <!-- 3. TIMETABLE EDITOR -->
         <section id="editorPanel" class="availability-box hidden" style="max-width:1120px;">
             <div class="editor-header-row">
                 <h2>Timetable Editor</h2>
@@ -261,7 +248,6 @@
             </div>
         </section>
 
-        <!-- 4. LECTURER ACCOUNTS & BOOKING REQUESTS VIEW -->
         <section id="lecturerPanel" class="availability-box hidden">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
                 <h2>Lecturer Accounts & Slot Bookings</h2>
@@ -332,7 +318,6 @@
 
             editorBtn.classList.toggle("hidden", !isAuthedView);
             lecturerBtn.classList.toggle("hidden", !isAuthedView);
-
             editorBtn.classList.toggle("active", activePanelId === "editorPanel");
             lecturerBtn.classList.toggle("active", activePanelId === "lecturerPanel");
         }
@@ -444,9 +429,10 @@
             const branch = document.getElementById("adminBranch").value;
             const sem = document.getElementById("adminSem").value;
             const sec = document.getElementById("sec").value;
-            if (!branch || !sem || !sec) return { key: "", schedule: null };
+            if (!branch || !sem || !sec) return { key: "", schedule: null, matched: false };
 
             const sections = timetableDoc?.sections || {};
+            const keys = Object.keys(sections);
             const candidates = [
                 `${branch}_${sem}_${sec}`,
                 `${branch}-${sem}-${sec}`,
@@ -455,23 +441,27 @@
             ];
             for (const k of candidates) {
                 const sched = extractScheduleObj(sections[k]);
-                if (sched) return { key: k, schedule: sched };
+                if (sched) return { key: k, schedule: sched, matched: true };
             }
             const wanted = `${branch}_${sem}_${sec}`.toUpperCase();
-            const exactCI = Object.keys(sections).find(k => String(k).toUpperCase() === wanted);
+            const exactCI = keys.find(k => String(k).toUpperCase() === wanted);
             if (exactCI && extractScheduleObj(sections[exactCI])) {
-                return { key: exactCI, schedule: extractScheduleObj(sections[exactCI]) };
+                return { key: exactCI, schedule: extractScheduleObj(sections[exactCI]), matched: true };
             }
             const secUpper = String(sec).toUpperCase();
             const branchUpper = String(branch).toUpperCase();
-            const suffixMatch = Object.keys(sections).find(k => {
+            const suffixMatch = keys.find(k => {
                 const ku = String(k).toUpperCase();
                 return ku.startsWith(`${branchUpper}_`) && (ku.endsWith(`_${secUpper}`) || ku.endsWith(secUpper));
             });
             if (suffixMatch && extractScheduleObj(sections[suffixMatch])) {
-                return { key: suffixMatch, schedule: extractScheduleObj(sections[suffixMatch]) };
+                return { key: suffixMatch, schedule: extractScheduleObj(sections[suffixMatch]), matched: true };
             }
-            return { key: `${branch}_${sem}_${sec}`, schedule: {} };
+            const anySecMatch = keys.find(k => String(k).toUpperCase().endsWith(`_${secUpper}`) || String(k).toUpperCase() === secUpper);
+            if (anySecMatch && extractScheduleObj(sections[anySecMatch])) {
+                return { key: anySecMatch, schedule: extractScheduleObj(sections[anySecMatch]), matched: true };
+            }
+            return { key: `${branch}_${sem}_${sec}`, schedule: {}, matched: false };
         }
 
         function getLabSignature(slot) {
@@ -543,8 +533,9 @@
                 return;
             }
 
-            const { key, schedule } = resolveAdminSectionKey();
-            meta.innerHTML = `Showing <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(sec)}</strong> (key: <code>${escapeHTML(key)}</code>)`;
+            const { key, schedule, matched } = resolveAdminSectionKey();
+            const availKeys = Object.keys(timetableDoc?.sections || {});
+            meta.innerHTML = `Showing <strong>${escapeHTML(branch)}</strong> • Sem <strong>${escapeHTML(sem)}</strong> • Section <strong>${escapeHTML(sec)}</strong> (key: <code>${escapeHTML(key)}</code>${matched ? "" : ` • DB keys: ${escapeHtml(availKeys.join(", ") || "none")}`})`;
             formSection.classList.remove("hidden");
 
             const skipCells = new Set();
