@@ -49,6 +49,32 @@ function turnInstruction(prevBearing, nextBearing, distMeters, roadName = "") {
   return `Turn around${via}, walk ${d} m`;
 }
 
+function normalizeWaypoint(wp) {
+  if (Array.isArray(wp) && wp.length >= 2) {
+    const lat = Number(wp[0]);
+    const lng = Number(wp[1]);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) return [lat, lng];
+  } else if (wp && typeof wp === "object") {
+    const lat = Number(wp.lat ?? wp.latitude);
+    const lng = Number(wp.lng ?? wp.longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) return [lat, lng];
+  }
+  return null;
+}
+
+function normalizeWaypoints(rawWaypoints) {
+  if (!Array.isArray(rawWaypoints)) return [];
+  return rawWaypoints.map(normalizeWaypoint).filter(Boolean);
+}
+
+function pathLengthMeters(coords) {
+  let total = 0;
+  for (let i = 0; i < coords.length - 1; i++) {
+    total += haversineMeters(coords[i], coords[i + 1]);
+  }
+  return total;
+}
+
 export function buildCampusGraph(graphJson) {
   const nodes = new Map();
   const meta = new Map();
@@ -63,8 +89,9 @@ export function buildCampusGraph(graphJson) {
     adj.set(n.id, []);
   }
 
-  const addEdge = (a, b, road = "", waypoints = null) => {
-    const cost = haversineMeters(nodes.get(a), nodes.get(b));
+  const addEdge = (a, b, road = "", rawWaypoints = null) => {
+    const waypoints = normalizeWaypoints(rawWaypoints);
+    const cost = pathLengthMeters([nodes.get(a), ...waypoints, nodes.get(b)]);
     if (!adj.get(a).some(e => e.to === b)) {
       adj.get(a).push({ to: b, cost, road, waypoints });
     }
@@ -72,9 +99,10 @@ export function buildCampusGraph(graphJson) {
 
   for (const e of graphJson.edges || []) {
     if (!nodes.has(e.from) || !nodes.has(e.to)) continue;
-    addEdge(e.from, e.to, e.road || "", e.waypoints || null);
+    const waypoints = normalizeWaypoints(e.waypoints);
+    addEdge(e.from, e.to, e.road || "", waypoints);
     if (e.bidirectional !== false) {
-      const revWaypoints = Array.isArray(e.waypoints) ? [...e.waypoints].reverse() : null;
+      const revWaypoints = waypoints.length > 0 ? [...waypoints].reverse() : [];
       addEdge(e.to, e.from, e.road || "", revWaypoints);
     }
   }
@@ -138,25 +166,34 @@ export function findShortestRoute(graph, startId, goalId) {
       const detailedCoords = [];
       let totalMeters = 0;
 
+      if (path.length === 1) {
+        detailedCoords.push(nodes.get(path[0]));
+      }
+
       for (let i = 0; i < path.length - 1; i++) {
         const a = nodes.get(path[i]);
         const b = nodes.get(path[i + 1]);
         const edge = cameEdge.get(path[i + 1]) || {};
-        const dist = haversineMeters(a, b);
+        const waypoints = normalizeWaypoints(edge.waypoints);
+        const segmentCoords = [a, ...waypoints, b];
+        const dist = pathLengthMeters(segmentCoords);
         totalMeters += dist;
 
         if (i === 0) detailedCoords.push(a);
-        if (Array.isArray(edge.waypoints) && edge.waypoints.length > 0) {
-          for (const wp of edge.waypoints) detailedCoords.push(wp);
-        }
+        for (const wp of waypoints) detailedCoords.push(wp);
         detailedCoords.push(b);
 
-        const nextBearing = bearingDeg(a, b);
+        const nextBearing = bearingDeg(a, segmentCoords[1]);
         if (i === 0) {
           const via = edge.road ? ` along ${edge.road}` : "";
           steps.push(`Head ${Math.round(nextBearing)}°${via} for ${Math.round(dist)} m`);
         } else {
-          const prevBearing = bearingDeg(nodes.get(path[i - 1]), a);
+          const prevEdge = cameEdge.get(path[i]) || {};
+          const prevWaypoints = normalizeWaypoints(prevEdge.waypoints);
+          const prevPoint = prevWaypoints.length > 0
+            ? prevWaypoints[prevWaypoints.length - 1]
+            : nodes.get(path[i - 1]);
+          const prevBearing = bearingDeg(prevPoint, a);
           steps.push(turnInstruction(prevBearing, nextBearing, dist, edge.road || ""));
         }
       }
@@ -188,25 +225,9 @@ export function findShortestRoute(graph, startId, goalId) {
   return null;
 }
 
-// Disabled by default so campus routes never jump onto outside city roads.
-// Returns input coords unchanged unless explicitly requested with { allowOsrm: true }.
-export async function snapToWalkableRoads(coords, options = {}) {
-  if (!Array.isArray(coords) || coords.length < 2) return coords;
-  if (!options.allowOsrm) return coords;
-
-  try {
-    const waypointStr = coords.map(([lat, lng]) => `${lng},${lat}`).join(";");
-    const radiuses = coords.map(() => "25").join(";");
-    const url = `https://router.project-osrm.org/route/v1/foot/${waypointStr}?overview=full&geometries=geojson&radiuses=${radiuses}`;
-    const res = await fetch(url);
-    if (!res.ok) return coords;
-    const data = await res.json();
-    const geom = data?.routes?.[0]?.geometry?.coordinates;
-    if (!Array.isArray(geom) || geom.length < 2) return coords;
-    return geom.map(([lng, lat]) => [lat, lng]);
-  } catch {
-    return coords;
-  }
+// OSRM routing is disabled so campus polylines always stay inside campus_graph (P01-P18).
+export async function snapToWalkableRoads(coords) {
+  return Array.isArray(coords) ? coords : [];
 }
 
 export async function drawCampusRoute(map, graph, startLocationOrId, goalLocationOrId, existingLayer = null) {

@@ -124,7 +124,7 @@ function getLocationDocByName(name) {
 
 function getRoadEndCoordForLocation(name) {
     const graph = ensureNavGraph();
-    const doc = getLocationDocByName(name);
+    const doc = getLocationDocByName(name) || findMapLocation(name);
     const api = window.CampusNavModule;
     if (graph && api && doc) {
         const nodeId = api.resolveDestinationNode(graph, doc);
@@ -162,6 +162,87 @@ const map = L.map("map").setView([12.9646, 77.505563], 17);
 
 const routePane = map.createPane("routePane");
 routePane.style.zIndex = 450;
+
+// Shift+Click bend picker to trace campus roads and log waypoints JSON
+const pickedWaypoints = [];
+const pickedWaypointMarkers = [];
+let pickedWaypointsLine = null;
+
+function clearPickedWaypoints() {
+    pickedWaypoints.length = 0;
+    while (pickedWaypointMarkers.length > 0) {
+        const marker = pickedWaypointMarkers.pop();
+        if (map.hasLayer(marker)) map.removeLayer(marker);
+    }
+    if (pickedWaypointsLine && map.hasLayer(pickedWaypointsLine)) {
+        map.removeLayer(pickedWaypointsLine);
+        pickedWaypointsLine = null;
+    }
+    console.log("Bend picker cleared.");
+}
+
+function undoPickedWaypoint() {
+    if (pickedWaypoints.length === 0) return null;
+    const removed = pickedWaypoints.pop();
+    const marker = pickedWaypointMarkers.pop();
+    if (marker && map.hasLayer(marker)) map.removeLayer(marker);
+    if (pickedWaypointsLine) {
+        if (pickedWaypoints.length >= 2) {
+            pickedWaypointsLine.setLatLngs(pickedWaypoints);
+        } else {
+            map.removeLayer(pickedWaypointsLine);
+            pickedWaypointsLine = null;
+        }
+    }
+    console.log("Removed waypoint:", removed);
+    console.log("waypoints JSON:", JSON.stringify({ waypoints: pickedWaypoints }));
+    return removed;
+}
+
+window.campusBendPicker = {
+    get: () => pickedWaypoints.map(pt => [...pt]),
+    getJson: () => JSON.stringify({ waypoints: pickedWaypoints }, null, 2),
+    undo: undoPickedWaypoint,
+    clear: clearPickedWaypoints
+};
+
+map.on("click", function(e) {
+    if (!e?.originalEvent?.shiftKey) return;
+    const point = [
+        Number(e.latlng.lat.toFixed(7)),
+        Number(e.latlng.lng.toFixed(7))
+    ];
+    pickedWaypoints.push(point);
+
+    const dot = L.circleMarker(point, {
+        pane: "routePane",
+        radius: 5,
+        color: "#0f172a",
+        fillColor: "#f59e0b",
+        fillOpacity: 1,
+        weight: 2
+    }).addTo(map);
+    dot.bindTooltip(`WP ${pickedWaypoints.length}: ${point[0]}, ${point[1]}`);
+    pickedWaypointMarkers.push(dot);
+
+    if (pickedWaypointsLine) {
+        pickedWaypointsLine.setLatLngs(pickedWaypoints);
+    } else if (pickedWaypoints.length >= 2) {
+        pickedWaypointsLine = L.polyline(pickedWaypoints, {
+            pane: "routePane",
+            color: "#f59e0b",
+            weight: 3,
+            opacity: 0.9,
+            dashArray: "4, 6"
+        }).addTo(map);
+    }
+
+    if (pickedWaypoints.length === 1) {
+        console.info("Bend picker active: Shift+Click road bends. Helpers: campusBendPicker.getJson(), campusBendPicker.undo(), campusBendPicker.clear()");
+    }
+    console.log(`Waypoint #${pickedWaypoints.length}:`, point);
+    console.log("waypoints JSON:", JSON.stringify({ waypoints: pickedWaypoints }));
+});
 
 L.tileLayer(
     "https://tile.openstreetmap.de/{z}/{x}/{y}.png",
@@ -300,7 +381,13 @@ function getActiveRouteLatLngs() {
 }
 
 function getLiveToDestinationInfo() {
-    if (!activeDestinationName) return null;
+    if (!activeDestinationName) {
+        if (liveRouteLine) {
+            map.removeLayer(liveRouteLine);
+            liveRouteLine = null;
+        }
+        return null;
+    }
     const destCoord = getRoadEndCoordForLocation(activeDestinationName);
     if (!destCoord) return null;
 
@@ -423,6 +510,10 @@ navigateButton.addEventListener("click", async function() {
     }
 
     if (start === goal) {
+        if (currentRouteLine) {
+            map.removeLayer(currentRouteLine);
+            currentRouteLine = null;
+        }
         activeDestinationName = goal;
         lastRouteSummaryHtml = `<p>You are already at your destination (${escapeHTML(goalNodeId)})!</p>`;
         renderRouteDetails();
@@ -454,6 +545,9 @@ endLocation.addEventListener("change", function() {
         if (liveRouteLine && !currentRouteLine) {
             map.fitBounds(liveRouteLine.getBounds(), { padding: [30, 30] });
         }
+    } else {
+        activeDestinationName = "";
+        getLiveToDestinationInfo();
     }
 });
 
@@ -483,19 +577,28 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) 
         ? nearestOnRoute.distanceMeters
         : Math.round(map.distance(userLatLng, startCoord));
     const totalMeters = connectorMeters + route.totalMeters;
+    const showRedLine = !showLiveToDestRoute || showLiveToDestRoute.checked;
 
-    liveRouteLine = L.polyline([userLatLng, attachPoint], {
-        pane: "routePane",
-        color: "#dc2626",
-        weight: 4,
-        opacity: 0.92,
-        dashArray: "6, 8"
-    }).addTo(map);
+    const boundsLayers = [currentRouteLine];
+    if (showRedLine) {
+        liveRouteLine = L.polyline([userLatLng, attachPoint], {
+            pane: "routePane",
+            color: "#dc2626",
+            weight: 4,
+            opacity: 0.92,
+            dashArray: "6, 8"
+        }).addTo(map);
+        liveRouteLine.bringToFront();
+        boundsLayers.push(liveRouteLine);
+    }
 
-    const group = L.featureGroup([liveRouteLine, currentRouteLine]);
+    const group = L.featureGroup(boundsLayers);
     map.fitBounds(group.getBounds(), { padding: [35, 35], maxZoom: 18 });
 
     const stepsHtml = (route.steps || []).map(s => `<li>${escapeHTML(s)}</li>`).join("");
+    const hiddenNote = showRedLine
+        ? ""
+        : `<p style="margin-bottom:0;"><strong>Live Location ➔ ${escapeHTML(goalName)}:</strong> Hidden (toggle unchecked)</p>`;
     lastRouteSummaryHtml = `
         <h3 style="margin-top:0;">Route Found!</h3>
         <p><strong>Start:</strong> My Live Location ➔ nearest point on route (${connectorMeters} m)</p>
@@ -506,7 +609,7 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) 
         ${stepsHtml ? `<ol style="margin:6px 0 0; padding-left:1.2rem;">${stepsHtml}</ol>` : ""}
     `;
 
-    result.innerHTML = lastRouteSummaryHtml;
+    result.innerHTML = lastRouteSummaryHtml + hiddenNote;
 }
 
 async function drawPathOnMap(startName, goalName, route) {
@@ -1280,6 +1383,7 @@ async function loadGraph() {
             rawCampusGraph = responseData.data;
             navGraph = null;
             ensureNavGraph();
+            if (activeDestinationName) renderRouteDetails();
         }
     } catch (error) {
         console.error("Graph loading error:", error);
@@ -1348,7 +1452,7 @@ locateMeBtn?.addEventListener("click", function() {
                 map.setView([lat, lng], 18);
             }
 
-            if (startLocation.value !== LIVE_LOCATION_VALUE && activeDestinationName) {
+            if (activeDestinationName) {
                 renderRouteDetails();
             }
         },
