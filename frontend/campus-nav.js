@@ -63,25 +63,25 @@ export function buildCampusGraph(graphJson) {
     adj.set(n.id, []);
   }
 
-  const addEdge = (a, b, road = "") => {
+  const addEdge = (a, b, road = "", waypoints = null) => {
     const cost = haversineMeters(nodes.get(a), nodes.get(b));
     if (!adj.get(a).some(e => e.to === b)) {
-      adj.get(a).push({ to: b, cost, road });
+      adj.get(a).push({ to: b, cost, road, waypoints });
     }
   };
 
   for (const e of graphJson.edges || []) {
     if (!nodes.has(e.from) || !nodes.has(e.to)) continue;
-    addEdge(e.from, e.to, e.road || "");
+    addEdge(e.from, e.to, e.road || "", e.waypoints || null);
     if (e.bidirectional !== false) {
-      addEdge(e.to, e.from, e.road || "");
+      const revWaypoints = Array.isArray(e.waypoints) ? [...e.waypoints].reverse() : null;
+      addEdge(e.to, e.from, e.road || "", revWaypoints);
     }
   }
 
   return { nodes, meta, adj };
 }
 
-// Resolve a MongoDB location doc (latitude/longitude or lat/lng) to its road-end destination node
 export function resolveDestinationNode(graph, locationDoc) {
   if (locationDoc?.nodeId && graph.nodes.has(locationDoc.nodeId)) {
     return locationDoc.nodeId;
@@ -135,13 +135,22 @@ export function findShortestRoute(graph, startId, goalId) {
       path.reverse();
 
       const steps = [];
+      const detailedCoords = [];
       let totalMeters = 0;
+
       for (let i = 0; i < path.length - 1; i++) {
         const a = nodes.get(path[i]);
         const b = nodes.get(path[i + 1]);
         const edge = cameEdge.get(path[i + 1]) || {};
         const dist = haversineMeters(a, b);
         totalMeters += dist;
+
+        if (i === 0) detailedCoords.push(a);
+        if (Array.isArray(edge.waypoints) && edge.waypoints.length > 0) {
+          for (const wp of edge.waypoints) detailedCoords.push(wp);
+        }
+        detailedCoords.push(b);
+
         const nextBearing = bearingDeg(a, b);
         if (i === 0) {
           const via = edge.road ? ` along ${edge.road}` : "";
@@ -157,7 +166,7 @@ export function findShortestRoute(graph, startId, goalId) {
         path,
         destinationNodeId: goalId,
         destinationRoadEnd: goalInfo.roadEnd || "",
-        coords: path.map(id => nodes.get(id)),
+        coords: detailedCoords,
         totalMeters: Math.round(totalMeters),
         steps
       };
@@ -179,21 +188,37 @@ export function findShortestRoute(graph, startId, goalId) {
   return null;
 }
 
-export async function snapToWalkableRoads(coords) {
-  if (!Array.isArray(coords) || coords.length < 2) return coords;
+async function snapPairToOsrm(a, b) {
   try {
-    const waypointStr = coords.map(([lat, lng]) => `${lng},${lat}`).join(";");
-    const radiuses = coords.map(() => "25").join(";");
-    const url = `https://router.project-osrm.org/route/v1/foot/${waypointStr}?overview=full&geometries=geojson&radiuses=${radiuses}`;
+    const waypointStr = `${a[1]},${a[0]};${b[1]},${b[0]}`;
+    const url = `https://router.project-osrm.org/route/v1/foot/${waypointStr}?overview=full&geometries=geojson&radiuses=120;120`;
     const res = await fetch(url);
-    if (!res.ok) return coords;
+    if (!res.ok) return [a, b];
     const data = await res.json();
     const geom = data?.routes?.[0]?.geometry?.coordinates;
-    if (!Array.isArray(geom) || geom.length < 2) return coords;
+    if (!Array.isArray(geom) || geom.length < 2) return [a, b];
     return geom.map(([lng, lat]) => [lat, lng]);
   } catch {
-    return coords;
+    return [a, b];
   }
+}
+
+export async function snapToWalkableRoads(coords) {
+  if (!Array.isArray(coords) || coords.length < 2) return coords;
+  if (coords.length === 2) {
+    return snapPairToOsrm(coords[0], coords[1]);
+  }
+
+  const merged = [];
+  for (let i = 0; i < coords.length - 1; i++) {
+    const seg = await snapPairToOsrm(coords[i], coords[i + 1]);
+    if (merged.length > 0 && seg.length > 0) {
+      merged.push(...seg.slice(1));
+    } else {
+      merged.push(...seg);
+    }
+  }
+  return merged.length >= 2 ? merged : coords;
 }
 
 export async function drawCampusRoute(map, graph, startLocationOrId, goalLocationOrId, existingLayer = null) {
