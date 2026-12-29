@@ -188,37 +188,25 @@ export function findShortestRoute(graph, startId, goalId) {
   return null;
 }
 
-async function snapPairToOsrm(a, b) {
+// Disabled by default so campus routes never jump onto outside city roads.
+// Returns input coords unchanged unless explicitly requested with { allowOsrm: true }.
+export async function snapToWalkableRoads(coords, options = {}) {
+  if (!Array.isArray(coords) || coords.length < 2) return coords;
+  if (!options.allowOsrm) return coords;
+
   try {
-    const waypointStr = `${a[1]},${a[0]};${b[1]},${b[0]}`;
-    const url = `https://router.project-osrm.org/route/v1/foot/${waypointStr}?overview=full&geometries=geojson&radiuses=120;120`;
+    const waypointStr = coords.map(([lat, lng]) => `${lng},${lat}`).join(";");
+    const radiuses = coords.map(() => "25").join(";");
+    const url = `https://router.project-osrm.org/route/v1/foot/${waypointStr}?overview=full&geometries=geojson&radiuses=${radiuses}`;
     const res = await fetch(url);
-    if (!res.ok) return [a, b];
+    if (!res.ok) return coords;
     const data = await res.json();
     const geom = data?.routes?.[0]?.geometry?.coordinates;
-    if (!Array.isArray(geom) || geom.length < 2) return [a, b];
+    if (!Array.isArray(geom) || geom.length < 2) return coords;
     return geom.map(([lng, lat]) => [lat, lng]);
   } catch {
-    return [a, b];
+    return coords;
   }
-}
-
-export async function snapToWalkableRoads(coords) {
-  if (!Array.isArray(coords) || coords.length < 2) return coords;
-  if (coords.length === 2) {
-    return snapPairToOsrm(coords[0], coords[1]);
-  }
-
-  const merged = [];
-  for (let i = 0; i < coords.length - 1; i++) {
-    const seg = await snapPairToOsrm(coords[i], coords[i + 1]);
-    if (merged.length > 0 && seg.length > 0) {
-      merged.push(...seg.slice(1));
-    } else {
-      merged.push(...seg);
-    }
-  }
-  return merged.length >= 2 ? merged : coords;
 }
 
 export async function drawCampusRoute(map, graph, startLocationOrId, goalLocationOrId, existingLayer = null) {
@@ -236,8 +224,7 @@ export async function drawCampusRoute(map, graph, startLocationOrId, goalLocatio
     map.removeLayer(existingLayer);
   }
 
-  const roadSnappedCoords = await snapToWalkableRoads(result.coords);
-  const polyline = L.polyline(roadSnappedCoords, {
+  const polyline = L.polyline(result.coords, {
     color: "#14b8a6",
     weight: 6,
     opacity: 0.92,
@@ -246,5 +233,5 @@ export async function drawCampusRoute(map, graph, startLocationOrId, goalLocatio
   }).addTo(map);
 
   map.fitBounds(polyline.getBounds(), { padding: [36, 36] });
-  return { ...result, coords: roadSnappedCoords, polyline };
+  return { ...result, polyline };
 }

@@ -246,10 +246,8 @@ function findMapLocation(databaseName) {
 }
 
 // =====================================
-// 10. ROAD-END A* + WALKABLE ROAD SNAPPING
+// 10. ROAD-END A* + GRAPH WAYPOINT ROUTING
 // =====================================
-
-let liveConnectorRequestSeq = 0;
 
 function closestPointOnPolyline(userLatLng, routeLatLngs) {
     if (!Array.isArray(routeLatLngs) || routeLatLngs.length === 0) return null;
@@ -324,41 +322,25 @@ function getLiveToDestinationInfo() {
         ? nearestOnRoute.distanceMeters
         : Math.round(map.distance(fromLatLng, targetLatLng));
 
-    const seq = ++liveConnectorRequestSeq;
-    const rawPair = [fromLatLng, targetLatLng];
-    const snapFn = window.CampusNavModule?.snapToWalkableRoads;
-
-    const applyLine = (coordsToDraw, isFallback) => {
-        if (seq !== liveConnectorRequestSeq) return;
-        if (showLiveToDestRoute && !showLiveToDestRoute.checked) return;
-        if (liveRouteLine) {
-            liveRouteLine.setLatLngs(coordsToDraw);
-            liveRouteLine.setStyle({
-                color: "#dc2626",
-                weight: 4,
-                opacity: 0.92,
-                dashArray: isFallback ? "6, 8" : null
-            });
-        } else {
-            liveRouteLine = L.polyline(coordsToDraw, {
-                pane: "routePane",
-                color: "#dc2626",
-                weight: 4,
-                opacity: 0.92,
-                dashArray: isFallback ? "6, 8" : null
-            }).addTo(map);
-        }
-        liveRouteLine.bringToFront();
-    };
-
-    if (nearestOnRoute || typeof snapFn !== "function") {
-        applyLine(rawPair, true);
-    } else {
-        snapFn(rawPair).then((snapped) => {
-            const valid = Array.isArray(snapped) && snapped.length >= 2;
-            applyLine(valid ? snapped : rawPair, !valid);
+    const coordsToDraw = [fromLatLng, targetLatLng];
+    if (liveRouteLine) {
+        liveRouteLine.setLatLngs(coordsToDraw);
+        liveRouteLine.setStyle({
+            color: "#dc2626",
+            weight: 4,
+            opacity: 0.92,
+            dashArray: "6, 8"
         });
+    } else {
+        liveRouteLine = L.polyline(coordsToDraw, {
+            pane: "routePane",
+            color: "#dc2626",
+            weight: 4,
+            opacity: 0.92,
+            dashArray: "6, 8"
+        }).addTo(map);
     }
+    liveRouteLine.bringToFront();
 
     return {
         destName: activeDestinationName,
@@ -485,9 +467,8 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) 
         liveRouteLine = null;
     }
 
-    const snapFn = window.CampusNavModule.snapToWalkableRoads;
-    const snappedCoords = await snapFn(route.coords);
-    currentRouteLine = L.polyline(snappedCoords, {
+    const routeCoords = route.coords;
+    currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
         color: "#14b8a6",
         weight: 6,
@@ -495,7 +476,7 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) 
     }).addTo(map);
 
     const userLatLng = [userCoords.lat, userCoords.lng];
-    const nearestOnRoute = closestPointOnPolyline(userLatLng, snappedCoords);
+    const nearestOnRoute = closestPointOnPolyline(userLatLng, routeCoords);
     const startCoord = navGraph.nodes.get(startNodeId);
     const attachPoint = nearestOnRoute ? nearestOnRoute.point : startCoord;
     const connectorMeters = nearestOnRoute
@@ -531,8 +512,8 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) 
 async function drawPathOnMap(startName, goalName, route) {
     if (currentRouteLine) map.removeLayer(currentRouteLine);
 
-    const snappedCoords = await window.CampusNavModule.snapToWalkableRoads(route.coords);
-    currentRouteLine = L.polyline(snappedCoords, {
+    const routeCoords = route.coords;
+    currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
         color: "#14b8a6",
         weight: 6,
