@@ -43,6 +43,64 @@ const TEACHER_STATUS = {
     REJECTED: "rejected"
 };
 
+const DEFAULT_CAMPUS_GRAPH = {
+    _id: "active_graph",
+    nodes: [
+        { id: "P01", lat: 12.9643249, lng: 77.5051090, isDestination: true, roadEnd: "Main Entrance Road" },
+        { id: "P02", lat: 12.9642866, lng: 77.5052441, isDestination: true, roadEnd: "Entrance Junction" },
+        { id: "P03", lat: 12.9626242, lng: 77.5052079, isDestination: true, roadEnd: "South Exit Road" },
+        { id: "P04", lat: 12.9630176, lng: 77.5056686, isDestination: true, roadEnd: "Auditorium South Road" },
+        { id: "P05", lat: 12.9650172, lng: 77.5060169, isDestination: true, roadEnd: "Indoor Stadium Road" },
+        { id: "P06", lat: 12.9633035, lng: 77.5055395, isDestination: true, roadEnd: "West Campus Road" },
+        { id: "P07", lat: 12.9635067, lng: 77.5054201, isDestination: true, roadEnd: "West Campus Road" },
+        { id: "P08", lat: 12.9646245, lng: 77.5064914, isDestination: true, roadEnd: "Girls Hostel Road" },
+        { id: "P09", lat: 12.9628748, lng: 77.5063780, isDestination: true, roadEnd: "Balachandra Layout Road" },
+        { id: "P10", lat: 12.9645921, lng: 77.5054094, isDestination: true, roadEnd: "North Perimeter Road" },
+        { id: "P11", lat: 12.9652894, lng: 77.5055486, isDestination: true, roadEnd: "North Perimeter Road" },
+        { id: "P12", lat: 12.9633218, lng: 77.5056133, isDestination: true, roadEnd: "Auditorium Front Road" },
+        { id: "P13", lat: 12.9641867, lng: 77.5062781, isDestination: true, roadEnd: "Girls Hostel Road" },
+        { id: "P14", lat: 12.9642399, lng: 77.5059355, isDestination: true, roadEnd: "Girls Hostel Road" },
+        { id: "P15", lat: 12.9638759, lng: 77.5069949, isDestination: true, roadEnd: "PVP Road South" },
+        { id: "P16", lat: 12.9643830, lng: 77.5053689, isDestination: true, roadEnd: "Entrance Junction" },
+        { id: "P17", lat: 12.9649836, lng: 77.5074067, isDestination: true, roadEnd: "PVP Road" },
+        { id: "P18", lat: 12.9643481, lng: 77.5071579, isDestination: true, roadEnd: "PVP Road South" }
+    ],
+    edges: [
+        { from: "P01", to: "P02", road: "Main Entrance Road", bidirectional: true },
+        { from: "P02", to: "P16", road: "Entrance Junction", bidirectional: true },
+        { from: "P16", to: "P10", road: "North Perimeter Road", bidirectional: true },
+        { from: "P10", to: "P11", road: "North Perimeter Road", bidirectional: true },
+        { from: "P11", to: "P05", road: "Indoor Stadium Road", bidirectional: true },
+        { from: "P16", to: "P14", road: "Girls Hostel Road", bidirectional: true },
+        { from: "P14", to: "P13", road: "Girls Hostel Road", bidirectional: true },
+        { from: "P13", to: "P08", road: "Girls Hostel Road", bidirectional: true },
+        { from: "P08", to: "P17", road: "PVP Road North", bidirectional: true },
+        { from: "P17", to: "P18", road: "PVP Road", bidirectional: true },
+        { from: "P18", to: "P15", road: "PVP Road South", bidirectional: true },
+        { from: "P15", to: "P09", road: "Balachandra Layout Road", bidirectional: true },
+        { from: "P09", to: "P04", road: "Auditorium South Road", bidirectional: true },
+        { from: "P04", to: "P03", road: "South Exit Road", bidirectional: true },
+        { from: "P04", to: "P12", road: "Auditorium Front Road", bidirectional: true },
+        { from: "P12", to: "P06", road: "Auditorium Front Road", bidirectional: true },
+        { from: "P06", to: "P07", road: "West Campus Road", bidirectional: true },
+        { from: "P07", to: "P02", road: "West Campus Road", bidirectional: true }
+    ]
+};
+
+function readGraphFileFallback() {
+    const rootGraph = path.join(__dirname, "..", "data", "campus-graph.json");
+    const localGraph = path.join(__dirname, "data", "campus-graph.json");
+    const fileToRead = fs.existsSync(rootGraph) ? rootGraph : (fs.existsSync(localGraph) ? localGraph : null);
+    if (!fileToRead) return null;
+    try {
+        const parsed = JSON.parse(fs.readFileSync(fileToRead, "utf8"));
+        if (Array.isArray(parsed.nodes) && parsed.nodes.length > 0) {
+            return { nodes: parsed.nodes, edges: parsed.edges || [] };
+        }
+    } catch {}
+    return null;
+}
+
 function normalizePhone(phone = "") {
     return String(phone).replace(/[^\d+]/g, "");
 }
@@ -97,6 +155,18 @@ async function seedTimetableIfEmpty() {
         } else if (!existing) {
             await col.insertOne({ _id: "active_timetable", dateOverrides: {}, sections: {} });
         }
+    }
+}
+
+async function seedCampusGraphIfEmpty() {
+    const col = db.collection("campus_graph");
+    const existing = await col.findOne({ _id: "active_graph" });
+    if (!existing || !Array.isArray(existing.nodes) || existing.nodes.length === 0) {
+        const fileGraph = readGraphFileFallback();
+        const payload = fileGraph
+            ? { _id: "active_graph", nodes: fileGraph.nodes, edges: fileGraph.edges }
+            : DEFAULT_CAMPUS_GRAPH;
+        await col.updateOne({ _id: "active_graph" }, { $set: payload }, { upsert: true });
     }
 }
 
@@ -163,9 +233,10 @@ function requireTeacher(req, res, next) {
 client.connect().then(async () => {
     db = client.db(DATABASE_NAME);
     await seedTimetableIfEmpty();
+    await seedCampusGraphIfEmpty();
     await ensureAdminDoc();
     await runOneTimeBookingReset();
-    console.log("MongoDB connected & timetable seeded!");
+    console.log("MongoDB connected, timetable & campus graph seeded!");
 }).catch(error => {
     console.error("MongoDB connection failed:", error.message);
 });
@@ -183,12 +254,27 @@ app.get("/api/timetable", async (req, res) => {
     }
 });
 
-app.get("/api/graph", (req, res) => {
+app.get("/api/graph", async (req, res) => {
     try {
-        const rootGraph = path.join(__dirname, "..", "data", "campus-graph.json");
-        const localGraph = path.join(__dirname, "data", "campus-graph.json");
-        const graphData = JSON.parse(fs.readFileSync(fs.existsSync(rootGraph) ? rootGraph : localGraph, "utf8"));
-        res.json({ status: "success", data: graphData });
+        if (db) {
+            const doc = await db.collection("campus_graph").findOne({ _id: "active_graph" });
+            if (doc && Array.isArray(doc.nodes) && doc.nodes.length > 0) {
+                return res.json({
+                    status: "success",
+                    source: "mongodb",
+                    data: { nodes: doc.nodes, edges: doc.edges || [] }
+                });
+            }
+        }
+        const fileGraph = readGraphFileFallback();
+        if (fileGraph) {
+            return res.json({ status: "success", source: "file", data: fileGraph });
+        }
+        res.json({
+            status: "success",
+            source: "default",
+            data: { nodes: DEFAULT_CAMPUS_GRAPH.nodes, edges: DEFAULT_CAMPUS_GRAPH.edges }
+        });
     } catch (error) {
         res.status(500).json({ status: "error", message: "Unable to load campus graph" });
     }
