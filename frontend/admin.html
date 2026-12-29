@@ -21,43 +21,24 @@
         .pending { background: rgba(250,204,21,0.2); color: #fde047; }
         .approved { background: rgba(74,222,128,0.2); color: #4ade80; }
         .rejected { background: rgba(248,113,113,0.2); color: #f87171; }
+        .deleted { background: rgba(239,68,68,0.22); color: #fca5a5; }
         .req-tag { padding: 0.18rem 0.5rem; border-radius: 6px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; margin-right: 0.4rem; }
         .req-tag.login { background: rgba(56,189,248,0.2); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.4); }
         .req-tag.booking { background: rgba(45,212,191,0.2); color: #5eead4; border: 1px solid rgba(45,212,191,0.4); }
 
-        /* Social-media style notification badge on Requests nav button */
         #requestsNavBtn { position: relative; display: inline-flex; align-items: center; gap: 0.45rem; }
         #requestsNavBtn.has-alerts { border-color: rgba(248, 113, 113, 0.65); }
         .notif-count-badge {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 1.25rem;
-            height: 1.25rem;
-            padding: 0 0.35rem;
-            border-radius: 999px;
-            background: #ef4444;
-            color: #ffffff;
-            font-size: 0.72rem;
-            font-weight: 800;
-            line-height: 1;
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 1.25rem; height: 1.25rem; padding: 0 0.35rem; border-radius: 999px;
+            background: #ef4444; color: #ffffff; font-size: 0.72rem; font-weight: 800; line-height: 1;
             box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.95), 0 0 12px rgba(239, 68, 68, 0.65);
         }
         .section-count-pill {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 1.4rem;
-            height: 1.4rem;
-            padding: 0 0.45rem;
-            margin-left: 0.4rem;
-            border-radius: 999px;
-            background: rgba(239, 68, 68, 0.22);
-            border: 1px solid rgba(248, 113, 113, 0.6);
-            color: #fca5a5;
-            font-size: 0.78rem;
-            font-weight: 700;
-            vertical-align: middle;
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 1.4rem; height: 1.4rem; padding: 0 0.45rem; margin-left: 0.4rem; border-radius: 999px;
+            background: rgba(239, 68, 68, 0.22); border: 1px solid rgba(248, 113, 113, 0.6);
+            color: #fca5a5; font-size: 0.78rem; font-weight: 700; vertical-align: middle;
         }
 
         .editor-header-row {
@@ -79,41 +60,18 @@
         .admin-timetable td.editable-cell { cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
         .admin-timetable td.editable-cell:hover { border-color: #2dd4bf; background: rgba(13, 148, 136, 0.16); }
         .admin-timetable td.selected-cell { outline: 2px solid #2dd4bf; outline-offset: -2px; background: rgba(13, 148, 136, 0.22); }
-        .admin-timetable td.override-today-cell {
-            background: rgba(45, 212, 191, 0.16) !important;
-            border: 2px solid #2dd4bf !important;
-        }
-        .override-today-badge {
-            display: inline-block;
-            margin-top: 0.25rem;
-            padding: 0.12rem 0.45rem;
-            border-radius: 999px;
-            background: #0d9488;
-            color: #ffffff;
-            font-size: 0.72rem;
-            font-weight: 700;
-        }
+        .admin-timetable td.override-today-cell { background: rgba(45, 212, 191, 0.16) !important; border: 2px solid #2dd4bf !important; }
+        .override-today-badge { display: inline-block; margin-top: 0.25rem; padding: 0.12rem 0.45rem; border-radius: 999px; background: #0d9488; color: #ffffff; font-size: 0.72rem; font-weight: 700; }
         .break-row td { background: rgba(250,204,21,0.16) !important; color: #fde047 !important; font-weight: 600; text-align: center; }
         .lunch-row td { background: rgba(56,189,248,0.16) !important; color: #bae6fd !important; font-weight: 600; text-align: center; }
         .cell-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.45rem; }
         .cell-btn {
-            border: 1px solid rgba(255,255,255,0.18);
-            background: rgba(30, 41, 59, 0.95);
-            color: #f8fafc;
-            border-radius: 6px;
-            padding: 0.2rem 0.45rem;
-            font-size: 0.72rem;
-            font-weight: 600;
-            cursor: pointer;
-            width: auto !important;
-            margin: 0 !important;
-            box-shadow: none !important;
+            border: 1px solid rgba(255,255,255,0.18); background: rgba(30, 41, 59, 0.95); color: #f8fafc;
+            border-radius: 6px; padding: 0.2rem 0.45rem; font-size: 0.72rem; font-weight: 600;
+            cursor: pointer; width: auto !important; margin: 0 !important; box-shadow: none !important;
         }
         .cell-btn.danger { background: rgba(153, 27, 27, 0.85); border-color: rgba(248, 113, 113, 0.5); }
-        .activity-item {
-            padding: 0.65rem 0.85rem; border-radius: 10px; background: rgba(15,23,42,0.6);
-            border: 1px solid rgba(255,255,255,0.1); margin-top: 0.5rem; font-size: 0.88rem;
-        }
+        .activity-item { padding: 0.65rem 0.85rem; border-radius: 10px; background: rgba(15,23,42,0.6); border: 1px solid rgba(255,255,255,0.1); margin-top: 0.5rem; font-size: 0.88rem; }
         .activity-time { color: #94a3b8; font-size: 0.78rem; margin-left: 0.4rem; }
     </style>
 </head>
@@ -132,7 +90,6 @@
     </nav>
 
     <main class="admin-wrap">
-        <!-- 1. LOGIN -->
         <section id="loginPanel" class="search-box">
             <h2>Admin Login</h2>
             <p>Enter password to manage timetables, lecturer accounts, and requests.</p>
@@ -143,7 +100,6 @@
             <p id="loginMsg" style="margin-top:1rem; color:#fde68a;"></p>
         </section>
 
-        <!-- 2. RESET -->
         <section id="resetPanel" class="search-box hidden">
             <h2>Reset Password</h2>
             <label for="recoveryPhone">Registered Phone Number</label>
@@ -160,7 +116,6 @@
             <p id="resetMsg" style="margin-top:1rem;"></p>
         </section>
 
-        <!-- 3. TIMETABLE EDITOR -->
         <section id="editorPanel" class="availability-box hidden" style="max-width:1120px;">
             <div class="editor-header-row">
                 <h2>Timetable Editor</h2>
@@ -277,7 +232,6 @@
             </div>
         </section>
 
-        <!-- 4. LECTURER ACCOUNTS ONLY -->
         <section id="lecturerPanel" class="availability-box hidden" style="max-width:1120px;">
             <div class="editor-header-row">
                 <h2>Lecturer Accounts</h2>
@@ -314,7 +268,6 @@
             </div>
         </section>
 
-        <!-- 5. REQUESTS -->
         <section id="requestsPanel" class="availability-box hidden" style="max-width:1120px;">
             <div class="editor-header-row">
                 <h2>Requests</h2>
@@ -381,22 +334,10 @@
             const badge = document.getElementById("requestsBadge");
             const loginPill = document.getElementById("loginReqCountPill");
             const bookingPill = document.getElementById("bookingReqCountPill");
-
-            if (badge) {
-                badge.textContent = String(total);
-                badge.classList.toggle("hidden", total <= 0);
-            }
-            if (navBtn) {
-                navBtn.classList.toggle("has-alerts", total > 0);
-            }
-            if (loginPill) {
-                loginPill.textContent = String(pendingLoginCount);
-                loginPill.classList.toggle("hidden", pendingLoginCount <= 0);
-            }
-            if (bookingPill) {
-                bookingPill.textContent = String(pendingBookingCount);
-                bookingPill.classList.toggle("hidden", pendingBookingCount <= 0);
-            }
+            if (badge) { badge.textContent = String(total); badge.classList.toggle("hidden", total <= 0); }
+            if (navBtn) navBtn.classList.toggle("has-alerts", total > 0);
+            if (loginPill) { loginPill.textContent = String(pendingLoginCount); loginPill.classList.toggle("hidden", pendingLoginCount <= 0); }
+            if (bookingPill) { bookingPill.textContent = String(pendingBookingCount); bookingPill.classList.toggle("hidden", pendingBookingCount <= 0); }
             document.title = total > 0 ? `(${total}) Timetable Admin | Dr. AIT` : "Timetable Admin | Dr. AIT";
         }
 
@@ -695,6 +636,7 @@
                 if (selectedCell?.day === day && selectedCell?.startTime === startTime) selectedCell = null;
                 renderAdminTimetable();
             }
+            await loadBookings();
         }
 
         async function deleteSelectedSlot() {
