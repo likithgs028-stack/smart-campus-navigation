@@ -543,12 +543,7 @@ app.get("/api/admin/teachers/:username/details", requireAdmin, async (req, res) 
 
         res.json({
             status: "success",
-            data: {
-                account,
-                timetable: ttDoc?.slots || [],
-                bookings,
-                activities
-            }
+            data: { account, timetable: ttDoc?.slots || [], bookings, activities }
         });
     } catch (error) {
         res.status(500).json({ status: "error", message: "Unable to load lecturer details." });
@@ -695,19 +690,42 @@ app.put("/api/admin/timetable/slot", requireAdmin, async (req, res) => {
     }
 });
 
+// Delete ONLY in the opened timetable (either a specific date override OR recurring slot for that section)
 app.delete("/api/admin/timetable/slot", requireAdmin, async (req, res) => {
     try {
-        const { section, day, startTime, labBlock } = req.body;
+        const { section, sectionShort, day, startTime, labBlock, overrideDate } = req.body;
         const col = db.collection("timetable_config");
         const doc = await col.findOne({ _id: "active_timetable" });
-        const secSchedule = doc?.sections?.[section]?.schedule?.[day];
-        if (secSchedule) {
-            if (labBlock && LAB_BLOCKS[labBlock]) LAB_BLOCKS[labBlock].forEach(t => delete secSchedule[t]);
-            else if (startTime) delete secSchedule[startTime];
-            await col.updateOne({ _id: "active_timetable" }, { $set: { sections: doc.sections } });
+        if (!doc) return res.status(404).json({ status: "error", message: "Timetable not found." });
+
+        const timesToDelete = (labBlock && LAB_BLOCKS[labBlock])
+            ? LAB_BLOCKS[labBlock]
+            : (startTime ? [startTime] : []);
+
+        if (overrideDate) {
+            const dateOverrides = doc.dateOverrides || {};
+            const dayMap = dateOverrides[overrideDate];
+            if (dayMap) {
+                const candidateKeys = Array.from(new Set([section, sectionShort].filter(Boolean)));
+                for (const k of candidateKeys) {
+                    const secMap = dayMap[k];
+                    if (!secMap) continue;
+                    timesToDelete.forEach(t => delete secMap[t]);
+                    if (Object.keys(secMap).length === 0) delete dayMap[k];
+                }
+                if (Object.keys(dayMap).length === 0) delete dateOverrides[overrideDate];
+                await col.updateOne({ _id: "active_timetable" }, { $set: { dateOverrides } });
+            }
+        } else {
+            const secSchedule = doc.sections?.[section]?.schedule?.[day];
+            if (secSchedule) {
+                timesToDelete.forEach(t => delete secSchedule[t]);
+                await col.updateOne({ _id: "active_timetable" }, { $set: { sections: doc.sections } });
+            }
         }
+
         const updated = await col.findOne({ _id: "active_timetable" });
-        res.json({ status: "success", data: updated });
+        res.json({ status: "success", data: updated, message: overrideDate ? `Removed override for ${overrideDate} only.` : "Slot deleted." });
     } catch (error) {
         res.status(400).json({ status: "error", message: error.message });
     }
