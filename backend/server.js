@@ -386,15 +386,31 @@ app.post("/api/teacher/bookings", requireTeacher, async (req, res) => {
         const sections = tt?.sections || {};
         const dateOverrideForDay = tt?.dateOverrides?.[cleanDate] || {};
 
+        const dept = String(req.teacher.department || "CSE").toUpperCase();
+        const sectionCandidates = new Set([
+            cleanSection,
+            cleanSemester && cleanSection ? `${dept}_${cleanSemester}_${cleanSection}` : ""
+        ].filter(Boolean));
+
         for (const pStart of periods) {
             for (const secKey of Object.keys(sections)) {
                 const slot = dateOverrideForDay?.[secKey]?.[pStart] || sections[secKey]?.schedule?.[resolvedDay]?.[pStart];
                 if (!slot) continue;
-                if (slot.type === "theory" && String(slot.room || "").toUpperCase() === cleanRoom) {
-                    return res.status(409).json({ status: "error", message: `Room ${cleanRoom} is OCCUPIED on ${cleanDate} at ${pStart} by Sec ${secKey} (${slot.subject}).` });
+                const isSameSection = sectionCandidates.has(String(secKey).toUpperCase());
+                if (slot.type === "theory") {
+                    if (String(slot.room || "").toUpperCase() === cleanRoom) {
+                        return res.status(409).json({ status: "error", message: `Room ${cleanRoom} is OCCUPIED on ${cleanDate} at ${pStart} by Sec ${secKey} (${slot.subject}).` });
+                    }
+                    if (isSameSection) {
+                        return res.status(409).json({ status: "error", message: `Sec ${secKey} already has ${slot.subject} on ${cleanDate} at ${pStart}.` });
+                    }
                 }
-                if (slot.type === "lab" && Object.values(slot.batches || {}).map(v => String(v).toUpperCase()).includes(cleanRoom)) {
-                    return res.status(409).json({ status: "error", message: `Lab ${cleanRoom} is OCCUPIED on ${cleanDate} at ${pStart} (2-period lab block) by Sec ${secKey}.` });
+                if (slot.type === "lab") {
+                    const labRooms = Object.values(slot.batches || {}).map(v => String(v).toUpperCase());
+                    const batchSummary = Object.entries(slot.batches || {}).map(([b, r]) => `${b}:${r}`).join(", ");
+                    if (labRooms.includes(cleanRoom) || isSameSection) {
+                        return res.status(409).json({ status: "error", message: `2-Period Lab OCCUPIED on ${cleanDate} at ${pStart} in Sec ${secKey} (${batchSummary || slot.subject || "Lab"}).` });
+                    }
                 }
             }
             const sameDateConflict = await bookingsCol.findOne({
