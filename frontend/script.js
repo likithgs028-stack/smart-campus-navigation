@@ -249,15 +249,7 @@ function findMapLocation(databaseName) {
 // 10. ROAD-END A* + WALKABLE ROAD SNAPPING
 // =====================================
 
-function buildLiveConnectorCoords(userCoords, targetCoord, distanceMeters) {
-    if (distanceMeters < 3) {
-        return [
-            [userCoords.lat, userCoords.lng],
-            [targetCoord.lat + 0.00012, targetCoord.lng + 0.00012]
-        ];
-    }
-    return [[userCoords.lat, userCoords.lng], [targetCoord.lat, targetCoord.lng]];
-}
+let liveConnectorRequestSeq = 0;
 
 function getLiveToDestinationInfo() {
     if (!activeDestinationName) return null;
@@ -277,19 +269,38 @@ function getLiveToDestinationInfo() {
     const fromLatLng = [latestUserCoords.lat, latestUserCoords.lng];
     const toLatLng = [destCoord.lat, destCoord.lng];
     const distanceMeters = Math.round(map.distance(fromLatLng, toLatLng));
-    const latlngs = buildLiveConnectorCoords(latestUserCoords, destCoord, distanceMeters);
 
-    if (liveRouteLine) {
-        liveRouteLine.setLatLngs(latlngs);
-    } else {
-        liveRouteLine = L.polyline(latlngs, {
-            pane: "routePane",
-            color: "#dc2626",
-            weight: 5,
-            opacity: 0.95
-        }).addTo(map);
+    const seq = ++liveConnectorRequestSeq;
+    const snapFn = window.CampusNavModule?.snapToWalkableRoads;
+    const rawPair = [fromLatLng, toLatLng];
+
+    if (typeof snapFn === "function") {
+        snapFn(rawPair).then((snapped) => {
+            if (seq !== liveConnectorRequestSeq) return;
+            if (showLiveToDestRoute && !showLiveToDestRoute.checked) return;
+            const coordsToDraw = Array.isArray(snapped) && snapped.length >= 2 ? snapped : rawPair;
+            const isFallback = coordsToDraw === rawPair;
+
+            if (liveRouteLine) {
+                liveRouteLine.setLatLngs(coordsToDraw);
+                liveRouteLine.setStyle({
+                    color: "#dc2626",
+                    weight: 4,
+                    opacity: 0.9,
+                    dashArray: isFallback ? "6, 8" : null
+                });
+            } else {
+                liveRouteLine = L.polyline(coordsToDraw, {
+                    pane: "routePane",
+                    color: "#dc2626",
+                    weight: 4,
+                    opacity: 0.9,
+                    dashArray: isFallback ? "6, 8" : null
+                }).addTo(map);
+            }
+            liveRouteLine.bringToFront();
+        });
     }
-    liveRouteLine.bringToFront();
 
     return {
         destName: activeDestinationName,
@@ -417,16 +428,21 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) 
         map.distance([userCoords.lat, userCoords.lng], startCoord)
     );
     const totalMeters = connectorMeters + route.totalMeters;
-    const liveCoords = buildLiveConnectorCoords(userCoords, { lat: startCoord[0], lng: startCoord[1] }, connectorMeters);
 
-    liveRouteLine = L.polyline(liveCoords, {
+    const snapFn = window.CampusNavModule.snapToWalkableRoads;
+    const rawConnector = [[userCoords.lat, userCoords.lng], [startCoord[0], startCoord[1]]];
+    const snappedConnector = await snapFn(rawConnector);
+    const connectorCoords = Array.isArray(snappedConnector) && snappedConnector.length >= 2 ? snappedConnector : rawConnector;
+
+    liveRouteLine = L.polyline(connectorCoords, {
         pane: "routePane",
         color: "#dc2626",
         weight: 5,
-        opacity: 0.95
+        opacity: 0.95,
+        dashArray: connectorCoords === rawConnector ? "6, 8" : null
     }).addTo(map);
 
-    const snappedCoords = await window.CampusNavModule.snapToWalkableRoads(route.coords);
+    const snappedCoords = await snapFn(route.coords);
     currentRouteLine = L.polyline(snappedCoords, {
         pane: "routePane",
         color: "#14b8a6",
@@ -476,7 +492,7 @@ async function drawPathOnMap(startName, goalName, route) {
         <p><strong>${escapeHTML(startName)} ➔ ${escapeHTML(goalName)}</strong> (End node: ${escapeHTML(route.destinationNodeId)}${route.destinationRoadEnd ? ` • ${escapeHTML(route.destinationRoadEnd)}` : ""})</p>
         <p><strong>Path:</strong> ${route.path.map(escapeHTML).join(" ➔ ")}</p>
         <p><strong>Approximate Distance:</strong> ${route.totalMeters} meters</p>
-        <p><strong>Estimated Walk Time:</strong> ${Math.max(1, Math.ceil(route.totalMeters / 80))} minutes</p>
+        <p><strong>Estimated Walk Time:</strong> ${Math.ceil(route.totalMeters / 80)} minutes</p>
         ${stepsHtml ? `<ol style="margin:6px 0 0; padding-left:1.2rem;">${stepsHtml}</ol>` : ""}
     `;
 
