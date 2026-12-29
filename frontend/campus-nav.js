@@ -51,10 +51,15 @@ function turnInstruction(prevBearing, nextBearing, distMeters, roadName = "") {
 
 export function buildCampusGraph(graphJson) {
   const nodes = new Map();
+  const meta = new Map();
   const adj = new Map();
 
   for (const n of graphJson.nodes || []) {
     nodes.set(n.id, [n.lat, n.lng]);
+    meta.set(n.id, {
+      isDestination: n.isDestination !== false,
+      roadEnd: n.roadEnd || ""
+    });
     adj.set(n.id, []);
   }
 
@@ -73,13 +78,23 @@ export function buildCampusGraph(graphJson) {
     }
   }
 
-  return { nodes, adj };
+  return { nodes, meta, adj };
 }
 
-export function findNearestCampusNode(graph, lat, lng) {
+// Resolve a MongoDB location doc (latitude/longitude or lat/lng) to its road-end destination node
+export function resolveDestinationNode(graph, locationDoc) {
+  if (locationDoc?.nodeId && graph.nodes.has(locationDoc.nodeId)) {
+    return locationDoc.nodeId;
+  }
+  const lat = Number(locationDoc?.latitude ?? locationDoc?.lat);
+  const lng = Number(locationDoc?.longitude ?? locationDoc?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
   let bestId = null;
   let bestDist = Infinity;
   for (const [id, coord] of graph.nodes.entries()) {
+    const info = graph.meta?.get(id);
+    if (info && info.isDestination === false) continue;
     const d = haversineMeters([lat, lng], coord);
     if (d < bestDist) {
       bestDist = d;
@@ -90,7 +105,7 @@ export function findNearestCampusNode(graph, lat, lng) {
 }
 
 export function findShortestRoute(graph, startId, goalId) {
-  const { nodes, adj } = graph;
+  const { nodes, meta, adj } = graph;
   if (!nodes.has(startId) || !nodes.has(goalId)) return null;
 
   const open = new Set([startId]);
@@ -137,8 +152,11 @@ export function findShortestRoute(graph, startId, goalId) {
         }
       }
 
+      const goalInfo = meta?.get(goalId) || {};
       return {
         path,
+        destinationNodeId: goalId,
+        destinationRoadEnd: goalInfo.roadEnd || "",
         coords: path.map(id => nodes.get(id)),
         totalMeters: Math.round(totalMeters),
         steps
@@ -161,8 +179,6 @@ export function findShortestRoute(graph, startId, goalId) {
   return null;
 }
 
-// Snap ordered waypoints onto visible walkable OSM roads via OSRM foot profile,
-// falling back to exact campus road waypoints if OSRM returns no geometry.
 export async function snapToWalkableRoads(coords) {
   if (!Array.isArray(coords) || coords.length < 2) return coords;
   try {
@@ -180,7 +196,14 @@ export async function snapToWalkableRoads(coords) {
   }
 }
 
-export async function drawCampusRoute(map, graph, startId, goalId, existingLayer = null) {
+export async function drawCampusRoute(map, graph, startLocationOrId, goalLocationOrId, existingLayer = null) {
+  const startId = typeof startLocationOrId === "string"
+    ? startLocationOrId
+    : resolveDestinationNode(graph, startLocationOrId);
+  const goalId = typeof goalLocationOrId === "string"
+    ? goalLocationOrId
+    : resolveDestinationNode(graph, goalLocationOrId);
+
   const result = findShortestRoute(graph, startId, goalId);
   if (!result) return null;
 
