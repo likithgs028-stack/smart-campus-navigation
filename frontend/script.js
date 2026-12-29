@@ -159,6 +159,8 @@ function escapeHTML(value) {
 // =====================================
 
 const map = L.map("map").setView([12.9646, 77.505563], 17);
+window.map = map;
+window.campusMap = map;
 
 const routePane = map.createPane("routePane");
 routePane.style.zIndex = 450;
@@ -200,6 +202,7 @@ function undoPickedWaypoint() {
 }
 
 window.campusBendPicker = {
+    map,
     get: () => pickedWaypoints.map(pt => [...pt]),
     getJson: () => JSON.stringify({ waypoints: pickedWaypoints }, null, 2),
     undo: undoPickedWaypoint,
