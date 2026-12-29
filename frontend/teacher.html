@@ -42,6 +42,7 @@
         .period-check-item { display: flex !important; align-items: center; gap: 0.45rem; margin: 0 !important; padding: 0.45rem 0.6rem; border-radius: 8px; background: rgba(30, 41, 59, 0.8); border: 1px solid rgba(255, 255, 255, 0.1); color: #f8fafc !important; font-size: 0.82rem; text-transform: none !important; letter-spacing: 0 !important; cursor: pointer; }
         .period-check-item input { width: auto !important; margin: 0; cursor: pointer; }
         .deleted-alert { padding: 0.75rem 1rem; border-radius: 10px; background: rgba(239,68,68,0.16); border: 1px solid rgba(248,113,113,0.6); color: #fecaca; margin-bottom: 0.85rem; font-size: 0.9rem; }
+        #bookingViewport input[type="text"] { text-transform: uppercase; }
     </style>
 </head>
 <body>
@@ -260,6 +261,25 @@
         ["slotCategory", "roomNumber", "semesterSelect", "sectionInput", "batchInput", "subjectInput", "labBlock"].forEach(id => { const el = document.getElementById(id); if (el) { el.addEventListener("input", hideSubmitButton); el.addEventListener("change", hideSubmitButton); } });
         document.querySelectorAll(".period-cb").forEach(cb => cb.addEventListener("change", () => { updateSelectedPeriodsSummary(); hideSubmitButton(); }));
 
+        // Force all text inputs inside Slot Booking to uppercase even when Caps Lock is off
+        document.querySelectorAll('#bookingViewport input[type="text"]').forEach(el => {
+            el.setAttribute("autocapitalize", "characters");
+            el.addEventListener("input", () => {
+                if (el.dataset.composing === "true") return;
+                const start = el.selectionStart;
+                const end = el.selectionEnd;
+                const upper = el.value.toUpperCase();
+                if (el.value !== upper) {
+                    el.value = upper;
+                    if (typeof start === "number" && typeof end === "number") {
+                        el.setSelectionRange(start, end);
+                    }
+                }
+            });
+            el.addEventListener("compositionstart", () => { el.dataset.composing = "true"; });
+            el.addEventListener("compositionend", () => { el.dataset.composing = "false"; el.value = el.value.toUpperCase(); });
+        });
+
         function startSessionTimer() {
             clearInterval(timerInterval); sessionDeadline = Date.now() + SESSION_DURATION_MS; updateTimerBadge();
             timerInterval = setInterval(() => { const rem = sessionDeadline - Date.now(); if (rem <= 0) { clearInterval(timerInterval); performLogout("Session expired after 15 minutes."); return; } updateTimerBadge(rem); }, 1000);
@@ -326,7 +346,7 @@
         function savePersonalSlot(e) {
             e.preventDefault();
             const id = document.getElementById("editingSlotId").value;
-            const entry = { id: id || `lt_${Date.now()}`, day: document.getElementById("ltDay").value, period: document.getElementById("ltPeriod").value, type: document.getElementById("ltType").value, subject: document.getElementById("ltSubject").value.trim(), sectionBatch: document.getElementById("ltSectionBatch").value.trim().toUpperCase(), room: document.getElementById("ltRoom").value.trim().toUpperCase() };
+            const entry = { id: id || `lt_${Date.now()}`, day: document.getElementById("ltDay").value, period: document.getElementById("ltPeriod").value, type: document.getElementById("ltType").value, subject: document.getElementById("ltSubject").value.trim().toUpperCase(), sectionBatch: document.getElementById("ltSectionBatch").value.trim().toUpperCase(), room: document.getElementById("ltRoom").value.trim().toUpperCase() };
             const rows = getPersonalTimetable();
             let actionType = "timetable_add", note = `Added ${entry.subject} on ${entry.day} (${entry.period}).`;
             if (id) { const i = rows.findIndex(r => r.id === id); if (i >= 0) rows[i] = entry; actionType = "timetable_edit"; note = `Modified ${entry.subject} on ${entry.day} (${entry.period}).`; }
@@ -405,7 +425,7 @@
             const semester = document.getElementById("semesterSelect").value.trim();
             const section = document.getElementById("sectionInput").value.trim().toUpperCase();
             const batch = document.getElementById("batchInput").value.trim().toUpperCase();
-            const subject = document.getElementById("subjectInput").value.trim();
+            const subject = document.getElementById("subjectInput").value.trim().toUpperCase();
             const isLab = slotCategory.value === "lab";
             const bookingDate = bookingDateInput.value;
             const dayName = getDayNameFromIsoDate(bookingDate);
@@ -427,45 +447,27 @@
             const sections = timetableCache.sections || {};
             const dateOverrideForDay = timetableCache.dateOverrides?.[bookingDate] || {};
             const dept = String(currentLecturer?.department || "CSE").toUpperCase();
-            const sectionCandidates = new Set([
-                section,
-                semester && section ? `${dept}_${semester}_${section}` : ""
-            ].filter(Boolean));
+            const sectionCandidates = new Set([section, semester && section ? `${dept}_${semester}_${section}` : ""].filter(Boolean));
 
             for (const pStart of periods) {
                 const pLabel = PERIOD_LABELS[pStart] || pStart;
                 for (const secKey of Object.keys(sections)) {
                     const slot = dateOverrideForDay?.[secKey]?.[pStart] || sections[secKey]?.schedule?.[dayName]?.[pStart];
                     if (!slot) continue;
-
                     const isSameSection = sectionCandidates.has(String(secKey).toUpperCase());
                     if (slot.type === "theory") {
-                        if (room && String(slot.room || "").toUpperCase() === room) {
-                            conflicts.push(`${pLabel}: Room ${room} occupied by Sec ${secKey} (${slot.subject})`);
-                        } else if (isSameSection) {
-                            conflicts.push(`${pLabel}: Sec ${secKey} already has ${slot.subject} (Room ${slot.room || "-"})`);
-                        }
+                        if (room && String(slot.room || "").toUpperCase() === room) conflicts.push(`${pLabel}: Room ${room} occupied by Sec ${secKey} (${slot.subject})`);
+                        else if (isSameSection) conflicts.push(`${pLabel}: Sec ${secKey} already has ${slot.subject} (Room ${slot.room || "-"})`);
                     }
                     if (slot.type === "lab") {
                         const labRooms = Object.values(slot.batches || {}).map(v => String(v).toUpperCase());
                         const labInfo = formatLabDetails(slot);
-                        if (room && labRooms.includes(room)) {
-                            conflicts.push(`${pLabel}: 2-Period Lab ${labInfo} in Sec ${secKey}`);
-                        } else if (isSameSection) {
-                            conflicts.push(`${pLabel}: Sec ${secKey} has 2-Period Lab — ${labInfo}`);
-                        }
+                        if (room && labRooms.includes(room)) conflicts.push(`${pLabel}: 2-Period Lab ${labInfo} in Sec ${secKey}`);
+                        else if (isSameSection) conflicts.push(`${pLabel}: Sec ${secKey} has 2-Period Lab — ${labInfo}`);
                     }
                 }
-
-                const activeReq = bookingsCache.find(b =>
-                    !["rejected", "deleted"].includes(b.status) &&
-                    b.bookingDate === bookingDate &&
-                    ((b.periods || []).includes(pStart) || b.periodStart === pStart) &&
-                    (room ? b.roomNumber === room : true)
-                );
-                if (activeReq) {
-                    conflicts.push(`${pLabel}: Booked by @${activeReq.teacherUsername} (${activeReq.subject} • ${activeReq.status})`);
-                }
+                const activeReq = bookingsCache.find(b => !["rejected", "deleted"].includes(b.status) && b.bookingDate === bookingDate && ((b.periods || []).includes(pStart) || b.periodStart === pStart) && (room ? b.roomNumber === room : true));
+                if (activeReq) conflicts.push(`${pLabel}: Booked by @${activeReq.teacherUsername} (${activeReq.subject} • ${activeReq.status})`);
             }
             return { conflicts };
         }
