@@ -1,68 +1,42 @@
 {
-  "Main Gate": {
-    "College Canteen": 40,
-    "Central Library": 50,
-    "Student Parking": 30,
-    "Ambedkar Park": 150
-  },
-  "Student Parking": {
-    "Main Gate": 30,
-    "Mechanical Department": 120
-  },
-  "Ambedkar Park": {
-    "Main Gate": 150,
-    "Ambedkar Statue": 20,
-    "Dr AIT Auditorium": 80,
-    "ISE Department": 100
-  },
-  "Ambedkar Statue": {
-    "Ambedkar Park": 20,
-    "Dr AIT Auditorium": 70
-  },
-  "Dr AIT Auditorium": {
-    "Ambedkar Park": 80,
-    "Ambedkar Statue": 70,
-    "ISE Department": 60
-  },
-  "ISE Department": {
-    "Ambedkar Park": 100,
-    "Dr AIT Auditorium": 60,
-    "Mechanical Department": 40,
-    "CSE Department": 30
-  },
-  "CSE Department": {
-    "ISE Department": 30,
-    "Central Library": 60
-  },
-  "Mechanical Department": {
-    "Student Parking": 120,
-    "ISE Department": 40,
-    "College Ground": 180
-  },
-  "College Canteen": {
-    "Main Gate": 40,
-    "Central Library": 30,
-    "Indoor Stadium": 90
-  },
-  "Central Library": {
-    "Main Gate": 50,
-    "College Canteen": 30,
-    "Indoor Stadium": 70,
-    "Boys Hostel": 200,
-    "CSE Department": 60
-  },
-  "Indoor Stadium": {
-    "College Canteen": 90,
-    "Central Library": 70,
-    "College Ground": 80
-  },
-  "College Ground": {
-    "Mechanical Department": 180,
-    "Indoor Stadium": 80,
-    "Boys Hostel": 100
-  },
-  "Boys Hostel": {
-    "Central Library": 200,
-    "College Ground": 100
-  }
+  "nodes": [
+    { "id": "P01", "lat": 12.9643249, "lng": 77.5051090 },
+    { "id": "P02", "lat": 12.9642866, "lng": 77.5052441 },
+    { "id": "P03", "lat": 12.9626242, "lng": 77.5052079 },
+    { "id": "P04", "lat": 12.9630176, "lng": 77.5056686 },
+    { "id": "P05", "lat": 12.9650172, "lng": 77.5060169 },
+    { "id": "P06", "lat": 12.9633035, "lng": 77.5055395 },
+    { "id": "P07", "lat": 12.9635067, "lng": 77.5054201 },
+    { "id": "P08", "lat": 12.9646245, "lng": 77.5064914 },
+    { "id": "P09", "lat": 12.9628748, "lng": 77.5063780 },
+    { "id": "P10", "lat": 12.9645921, "lng": 77.5054094 },
+    { "id": "P11", "lat": 12.9652894, "lng": 77.5055486 },
+    { "id": "P12", "lat": 12.9633218, "lng": 77.5056133 },
+    { "id": "P13", "lat": 12.9641867, "lng": 77.5062781 },
+    { "id": "P14", "lat": 12.9642399, "lng": 77.5059355 },
+    { "id": "P15", "lat": 12.9638759, "lng": 77.5069949 },
+    { "id": "P16", "lat": 12.9643830, "lng": 77.5053689 },
+    { "id": "P17", "lat": 12.9649836, "lng": 77.5074067 },
+    { "id": "P18", "lat": 12.9643481, "lng": 77.5071579 }
+  ],
+  "edges": [
+    { "from": "P01", "to": "P02", "road": "Main Entrance Road", "bidirectional": true },
+    { "from": "P02", "to": "P16", "road": "Entrance Junction", "bidirectional": true },
+    { "from": "P16", "to": "P10", "road": "North Perimeter Road", "bidirectional": true },
+    { "from": "P10", "to": "P11", "road": "North Perimeter Road", "bidirectional": true },
+    { "from": "P11", "to": "P05", "road": "Indoor Stadium Road", "bidirectional": true },
+    { "from": "P16", "to": "P14", "road": "Girls Hostel Road", "bidirectional": true },
+    { "from": "P14", "to": "P13", "road": "Girls Hostel Road", "bidirectional": true },
+    { "from": "P13", "to": "P08", "road": "Girls Hostel Road", "bidirectional": true },
+    { "from": "P08", "to": "P17", "road": "PVP Road North", "bidirectional": true },
+    { "from": "P17", "to": "P18", "road": "PVP Road", "bidirectional": true },
+    { "from": "P18", "to": "P15", "road": "PVP Road South", "bidirectional": true },
+    { "from": "P15", "to": "P09", "road": "Balachandra Layout Road", "bidirectional": true },
+    { "from": "P09", "to": "P04", "road": "Auditorium South Road", "bidirectional": true },
+    { "from": "P04", "to": "P03", "road": "South Exit Road", "bidirectional": true },
+    { "from": "P04", "to": "P12", "road": "Auditorium Front Road", "bidirectional": true },
+    { "from": "P12", "to": "P06", "road": "Auditorium Front Road", "bidirectional": true },
+    { "from": "P06", "to": "P07", "road": "West Campus Road", "bidirectional": true },
+    { "from": "P07", "to": "P02", "road": "West Campus Road", "bidirectional": true }
+  ]
 }
