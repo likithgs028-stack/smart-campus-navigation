@@ -775,6 +775,16 @@
 
             document.getElementById("bookingRequestsList").innerHTML = rows.length ? rows.map(b => {
                 const whenText = b.bookingDate ? `${b.bookingDate} (${b.dayName || ""}) • Single Date` : `${(b.days || []).join(", ")}`;
+                const actionsHtml = b.status === "pending"
+                    ? `
+                        <div style="display:flex; gap:0.5rem;">
+                            <button class="mini-btn" onclick="reviewBooking('${escapeHtml(b._id)}', 'approved')">Accept & Apply</button>
+                            <button class="mini-btn btn-secondary" onclick="reviewBooking('${escapeHtml(b._id)}', 'rejected')">Reject</button>
+                        </div>
+                    `
+                    : b.status === "deleted"
+                        ? `<button class="mini-btn btn-secondary" onclick="removeBookingRecord('${escapeHtml(b._id)}')">Remove Record</button>`
+                        : "";
                 return `
                     <div class="slot-card">
                         <div>
@@ -783,15 +793,18 @@
                             (${escapeHtml(b.semester ? `Sem ${b.semester} ` : "")}${escapeHtml(b.section || "-")} • ${escapeHtml(b.subject)} • ${escapeHtml(whenText)})
                             <span class="badge ${escapeHtml(b.status)}">${escapeHtml(b.status)}</span>
                         </div>
-                        ${b.status === "pending" ? `
-                            <div style="display:flex; gap:0.5rem;">
-                                <button class="mini-btn" onclick="reviewBooking('${escapeHtml(b._id)}', 'approved')">Accept & Apply</button>
-                                <button class="mini-btn btn-secondary" onclick="reviewBooking('${escapeHtml(b._id)}', 'rejected')">Reject</button>
-                            </div>
-                        ` : ""}
+                        ${actionsHtml}
                     </div>
                 `;
             }).join("") : "<p>No slot booking requests yet.</p>";
+        }
+
+        async function removeBookingRecord(id) {
+            const res = await fetch(`${API_BASE}/admin/bookings/${encodeURIComponent(id)}`, {
+                method: "DELETE", headers: { Authorization: `Bearer ${token()}` }
+            });
+            if (res.status === 401) return logout();
+            await loadBookings();
         }
 
         async function reviewBooking(id, decision) {

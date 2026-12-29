@@ -30,7 +30,6 @@ const PERIOD_SLOTS = [
     { id: 7, start: "15:35", end: "16:30" }
 ];
 
-// Two-period continuous lab blocks (both periods are occupied)
 const LAB_BLOCKS = {
     "1-2": ["09:00", "09:55"],
     "3-4": ["11:10", "12:05"],
@@ -101,6 +100,22 @@ async function seedTimetableIfEmpty() {
     }
 }
 
+// One-time clean slate so you can test fresh bookings, deletions, and quota refunds
+async function runOneTimeBookingReset() {
+    const markerId = "reset_bookings_2026_12_29";
+    const metaCol = db.collection("system_migrations");
+    const done = await metaCol.findOne({ _id: markerId });
+    if (done) return;
+
+    await db.collection("slot_bookings").deleteMany({});
+    await db.collection("timetable_config").updateOne(
+        { _id: "active_timetable" },
+        { $set: { dateOverrides: {} } }
+    );
+    await metaCol.insertOne({ _id: markerId, completedAt: new Date() });
+    console.log("One-time booking & dateOverrides reset completed!");
+}
+
 async function ensureAdminDoc() {
     const col = db.collection("admin_config");
     let admin = await col.findOne({ _id: "timetable_admin" });
@@ -149,6 +164,7 @@ client.connect().then(async () => {
     db = client.db(DATABASE_NAME);
     await seedTimetableIfEmpty();
     await ensureAdminDoc();
+    await runOneTimeBookingReset();
     console.log("MongoDB connected & timetable seeded!");
 }).catch(error => {
     console.error("MongoDB connection failed:", error.message);
@@ -370,7 +386,6 @@ app.post("/api/teacher/bookings", requireTeacher, async (req, res) => {
         const sections = tt?.sections || {};
         const dateOverrideForDay = tt?.dateOverrides?.[cleanDate] || {};
 
-        // Check EVERY requested period (including BOTH periods of a lab block)
         for (const pStart of periods) {
             for (const secKey of Object.keys(sections)) {
                 const slot = dateOverrideForDay?.[secKey]?.[pStart] || sections[secKey]?.schedule?.[resolvedDay]?.[pStart];
@@ -573,6 +588,16 @@ app.get("/api/admin/bookings", requireAdmin, async (req, res) => {
     }
 });
 
+app.delete("/api/admin/bookings/:id", requireAdmin, async (req, res) => {
+    try {
+        const result = await db.collection("slot_bookings").deleteOne({ _id: new ObjectId(req.params.id) });
+        if (!result.deletedCount) return res.status(404).json({ status: "error", message: "Booking not found." });
+        res.json({ status: "success", message: "Booking record removed." });
+    } catch (error) {
+        res.status(400).json({ status: "error", message: "Unable to remove booking record." });
+    }
+});
+
 app.patch("/api/admin/bookings/:id", requireAdmin, async (req, res) => {
     try {
         const decision = req.body.decision;
@@ -665,7 +690,6 @@ app.put("/api/admin/timetable/slot", requireAdmin, async (req, res) => {
     }
 });
 
-// Delete ONLY in the opened timetable AND mark matching bookings as deleted + notify lecturer
 app.delete("/api/admin/timetable/slot", requireAdmin, async (req, res) => {
     try {
         const { section, sectionShort, day, startTime, labBlock, overrideDate } = req.body;
@@ -698,7 +722,6 @@ app.delete("/api/admin/timetable/slot", requireAdmin, async (req, res) => {
                 await col.updateOne({ _id: "active_timetable" }, { $set: { dateOverrides } });
             }
 
-            // Mark matching approved/pending booking as DELETED and notify lecturer
             const bookingsCol = db.collection("slot_bookings");
             const filter = {
                 bookingDate: overrideDate,
