@@ -251,6 +251,56 @@ function findMapLocation(databaseName) {
 
 let liveConnectorRequestSeq = 0;
 
+function closestPointOnPolyline(userLatLng, routeLatLngs) {
+    if (!Array.isArray(routeLatLngs) || routeLatLngs.length === 0) return null;
+
+    const lat0 = userLatLng[0];
+    const cosLat = Math.cos((lat0 * Math.PI) / 180);
+    const metersPerDegLat = 111320;
+    const metersPerDegLng = 111320 * cosLat;
+
+    const toXY = ([lat, lng]) => [
+        (lng - userLatLng[1]) * metersPerDegLng,
+        (lat - userLatLng[0]) * metersPerDegLat
+    ];
+
+    let bestPoint = routeLatLngs[0];
+    let bestDist = map.distance(userLatLng, routeLatLngs[0]);
+
+    for (let i = 0; i < routeLatLngs.length - 1; i++) {
+        const a = routeLatLngs[i];
+        const b = routeLatLngs[i + 1];
+        const [ax, ay] = toXY(a);
+        const [bx, by] = toXY(b);
+        const dx = bx - ax;
+        const dy = by - ay;
+        const lenSq = dx * dx + dy * dy;
+
+        let t = 0;
+        if (lenSq > 0) {
+            t = Math.max(0, Math.min(1, (-ax * dx - ay * dy) / lenSq));
+        }
+
+        const lat = a[0] + t * (b[0] - a[0]);
+        const lng = a[1] + t * (b[1] - a[1]);
+        const d = map.distance(userLatLng, [lat, lng]);
+        if (d < bestDist) {
+            bestDist = d;
+            bestPoint = [lat, lng];
+        }
+    }
+
+    return { point: bestPoint, distanceMeters: Math.round(bestDist) };
+}
+
+function getActiveRouteLatLngs() {
+    if (!currentRouteLine) return null;
+    const latlngs = currentRouteLine.getLatLngs();
+    if (!Array.isArray(latlngs) || latlngs.length === 0) return null;
+    const flat = Array.isArray(latlngs[0]) ? latlngs.flat() : latlngs;
+    return flat.map(p => (Array.isArray(p) ? p : [p.lat, p.lng]));
+}
+
 function getLiveToDestinationInfo() {
     if (!activeDestinationName) return null;
     const destCoord = getRoadEndCoordForLocation(activeDestinationName);
@@ -267,44 +317,53 @@ function getLiveToDestinationInfo() {
     if (!latestUserCoords) return { waitingForGps: true, destName: activeDestinationName };
 
     const fromLatLng = [latestUserCoords.lat, latestUserCoords.lng];
-    const toLatLng = [destCoord.lat, destCoord.lng];
-    const distanceMeters = Math.round(map.distance(fromLatLng, toLatLng));
+    const routeLatLngs = getActiveRouteLatLngs();
+    const nearestOnRoute = routeLatLngs ? closestPointOnPolyline(fromLatLng, routeLatLngs) : null;
+    const targetLatLng = nearestOnRoute ? nearestOnRoute.point : [destCoord.lat, destCoord.lng];
+    const distanceMeters = nearestOnRoute
+        ? nearestOnRoute.distanceMeters
+        : Math.round(map.distance(fromLatLng, targetLatLng));
 
     const seq = ++liveConnectorRequestSeq;
+    const rawPair = [fromLatLng, targetLatLng];
     const snapFn = window.CampusNavModule?.snapToWalkableRoads;
-    const rawPair = [fromLatLng, toLatLng];
 
-    if (typeof snapFn === "function") {
+    const applyLine = (coordsToDraw, isFallback) => {
+        if (seq !== liveConnectorRequestSeq) return;
+        if (showLiveToDestRoute && !showLiveToDestRoute.checked) return;
+        if (liveRouteLine) {
+            liveRouteLine.setLatLngs(coordsToDraw);
+            liveRouteLine.setStyle({
+                color: "#dc2626",
+                weight: 4,
+                opacity: 0.92,
+                dashArray: isFallback ? "6, 8" : null
+            });
+        } else {
+            liveRouteLine = L.polyline(coordsToDraw, {
+                pane: "routePane",
+                color: "#dc2626",
+                weight: 4,
+                opacity: 0.92,
+                dashArray: isFallback ? "6, 8" : null
+            }).addTo(map);
+        }
+        liveRouteLine.bringToFront();
+    };
+
+    if (nearestOnRoute || typeof snapFn !== "function") {
+        applyLine(rawPair, true);
+    } else {
         snapFn(rawPair).then((snapped) => {
-            if (seq !== liveConnectorRequestSeq) return;
-            if (showLiveToDestRoute && !showLiveToDestRoute.checked) return;
-            const coordsToDraw = Array.isArray(snapped) && snapped.length >= 2 ? snapped : rawPair;
-            const isFallback = coordsToDraw === rawPair;
-
-            if (liveRouteLine) {
-                liveRouteLine.setLatLngs(coordsToDraw);
-                liveRouteLine.setStyle({
-                    color: "#dc2626",
-                    weight: 4,
-                    opacity: 0.9,
-                    dashArray: isFallback ? "6, 8" : null
-                });
-            } else {
-                liveRouteLine = L.polyline(coordsToDraw, {
-                    pane: "routePane",
-                    color: "#dc2626",
-                    weight: 4,
-                    opacity: 0.9,
-                    dashArray: isFallback ? "6, 8" : null
-                }).addTo(map);
-            }
-            liveRouteLine.bringToFront();
+            const valid = Array.isArray(snapped) && snapped.length >= 2;
+            applyLine(valid ? snapped : rawPair, !valid);
         });
     }
 
     return {
         destName: activeDestinationName,
         nodeId: destCoord.nodeId,
+        attachedToRoute: Boolean(nearestOnRoute),
         distanceMeters,
         walkMinutes: Math.max(1, Math.ceil(distanceMeters / 80))
     };
@@ -320,10 +379,13 @@ function renderRouteDetails() {
         } else if (liveInfo.waitingForGps) {
             liveSection = `<p style="margin-bottom:0;"><strong>Live Location ➔ ${escapeHTML(liveInfo.destName)}:</strong> Tap "Show My Live Location" to draw this route.</p>`;
         } else {
+            const targetLabel = liveInfo.attachedToRoute
+                ? `Nearest point on route to ${liveInfo.destName}`
+                : `${liveInfo.destName}${liveInfo.nodeId ? ` (${liveInfo.nodeId})` : ""}`;
             liveSection = `
                 ${lastRouteSummaryHtml ? '<hr style="border:none; border-top:1px solid #cbd5e1; margin:10px 0;">' : ""}
-                <p style="margin:0 0 4px 0;"><strong>Live Location ➔ ${escapeHTML(liveInfo.destName)}${liveInfo.nodeId ? ` (${escapeHTML(liveInfo.nodeId)})` : ""} (Red):</strong></p>
-                <p style="margin:0 0 4px 0;"><strong>Direct Distance:</strong> ${liveInfo.distanceMeters} meters</p>
+                <p style="margin:0 0 4px 0;"><strong>Live Location ➔ ${escapeHTML(targetLabel)} (Red):</strong></p>
+                <p style="margin:0 0 4px 0;"><strong>Connector Distance:</strong> ${liveInfo.distanceMeters} meters</p>
                 <p style="margin:0;"><strong>Estimated Walk Time:</strong> ${liveInfo.walkMinutes} minutes</p>
             `;
         }
@@ -423,25 +485,7 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) 
         liveRouteLine = null;
     }
 
-    const startCoord = navGraph.nodes.get(startNodeId);
-    const connectorMeters = Math.round(
-        map.distance([userCoords.lat, userCoords.lng], startCoord)
-    );
-    const totalMeters = connectorMeters + route.totalMeters;
-
     const snapFn = window.CampusNavModule.snapToWalkableRoads;
-    const rawConnector = [[userCoords.lat, userCoords.lng], [startCoord[0], startCoord[1]]];
-    const snappedConnector = await snapFn(rawConnector);
-    const connectorCoords = Array.isArray(snappedConnector) && snappedConnector.length >= 2 ? snappedConnector : rawConnector;
-
-    liveRouteLine = L.polyline(connectorCoords, {
-        pane: "routePane",
-        color: "#dc2626",
-        weight: 5,
-        opacity: 0.95,
-        dashArray: connectorCoords === rawConnector ? "6, 8" : null
-    }).addTo(map);
-
     const snappedCoords = await snapFn(route.coords);
     currentRouteLine = L.polyline(snappedCoords, {
         pane: "routePane",
@@ -450,13 +494,30 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) 
         opacity: 0.95
     }).addTo(map);
 
+    const userLatLng = [userCoords.lat, userCoords.lng];
+    const nearestOnRoute = closestPointOnPolyline(userLatLng, snappedCoords);
+    const startCoord = navGraph.nodes.get(startNodeId);
+    const attachPoint = nearestOnRoute ? nearestOnRoute.point : startCoord;
+    const connectorMeters = nearestOnRoute
+        ? nearestOnRoute.distanceMeters
+        : Math.round(map.distance(userLatLng, startCoord));
+    const totalMeters = connectorMeters + route.totalMeters;
+
+    liveRouteLine = L.polyline([userLatLng, attachPoint], {
+        pane: "routePane",
+        color: "#dc2626",
+        weight: 4,
+        opacity: 0.92,
+        dashArray: "6, 8"
+    }).addTo(map);
+
     const group = L.featureGroup([liveRouteLine, currentRouteLine]);
     map.fitBounds(group.getBounds(), { padding: [35, 35], maxZoom: 18 });
 
     const stepsHtml = (route.steps || []).map(s => `<li>${escapeHTML(s)}</li>`).join("");
     lastRouteSummaryHtml = `
         <h3 style="margin-top:0;">Route Found!</h3>
-        <p><strong>Start:</strong> My Live Location ➔ ${escapeHTML(startNodeId)} (${connectorMeters} m)</p>
+        <p><strong>Start:</strong> My Live Location ➔ nearest point on route (${connectorMeters} m)</p>
         <p><strong>Destination Road-End:</strong> ${escapeHTML(goalName)} (${escapeHTML(route.destinationNodeId)}${route.destinationRoadEnd ? ` • ${escapeHTML(route.destinationRoadEnd)}` : ""})</p>
         <p><strong>Path:</strong> ${route.path.map(escapeHTML).join(" ➔ ")}</p>
         <p><strong>Approximate Total Distance:</strong> ${totalMeters} meters</p>
