@@ -287,7 +287,7 @@ async function loadLocations() {
         const responseData = await response.json();
         if (responseData.status !== "success") throw new Error("Locations API error");
 
-        databaseLocations = responseData.data;
+        databaseLocations = Array.isArray(responseData.data) ? responseData.data : [];
 
         startLocation.innerHTML = '<option value="">Select starting location</option>';
         endLocation.innerHTML = '<option value="">Select destination</option>';
@@ -681,7 +681,7 @@ async function loadRooms() {
         const responseData = await response.json();
         if (responseData.status !== "success") throw new Error("Rooms API error");
 
-        allRooms = responseData.data;
+        allRooms = Array.isArray(responseData.data) ? responseData.data : [];
         roomType.disabled = false;
 
         if (roomType.value) {
@@ -1007,12 +1007,12 @@ function getCurrentWeekDatesByDay() {
     const dayIdx = now.getDay();
     const mondayOffset = dayIdx === 0 ? -6 : 1 - dayIdx;
     const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + mondayOffset);
-    const map = {};
+    const weekMap = {};
     DAYS_ORDER.forEach((dayName, idx) => {
         const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + idx);
-        map[dayName] = formatLocalIsoDate(d);
+        weekMap[dayName] = formatLocalIsoDate(d);
     });
-    return map;
+    return weekMap;
 }
 
 function getLabSignature(slot) {
@@ -1436,6 +1436,7 @@ loadGraph();
 const locateMeBtn = document.getElementById("locateMeBtn");
 let userMarker = null;
 let userCircle = null;
+let watchId = null;
 
 locateMeBtn?.addEventListener("click", function() {
     if (!navigator.geolocation) {
@@ -1443,9 +1444,14 @@ locateMeBtn?.addEventListener("click", function() {
         return;
     }
 
+    if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+    }
+
     alert("Requesting GPS access. Please click 'Allow' on your phone.");
 
-    navigator.geolocation.watchPosition(
+    watchId = navigator.geolocation.watchPosition(
         function(position) {
             const lat = position.coords.latitude;
             const lng = position.coords.longitude;
