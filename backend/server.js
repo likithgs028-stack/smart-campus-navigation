@@ -23,7 +23,7 @@ const MAX_BOOKINGS_PER_WINDOW = 5;
 const PERIOD_SLOTS = [
     { id: 1, start: "09:00", end: "09:55" },
     { id: 2, start: "09:55", end: "10:50" },
-    { id: 3, start: "11:10", end: "12:05" },
+    { id: "3", start: "11:10", end: "12:05" },
     { id: 4, start: "12:05", end: "13:00" },
     { id: 5, start: "13:45", end: "14:40" },
     { id: 6, start: "14:40", end: "15:35" },
@@ -66,24 +66,24 @@ const DEFAULT_CAMPUS_GRAPH = {
         { id: "P18", lat: 12.9643481, lng: 77.5071579, isDestination: true, roadEnd: "PVP Road South" }
     ],
     edges: [
-        { from: "P01", to: "P02", road: "Main Entrance Road", bidirectional: true },
-        { from: "P02", to: "P16", road: "Entrance Junction", bidirectional: true },
-        { from: "P16", to: "P10", road: "North Perimeter Road", bidirectional: true },
-        { from: "P10", to: "P11", road: "North Perimeter Road", bidirectional: true },
-        { from: "P11", to: "P05", road: "Indoor Stadium Road", bidirectional: true },
-        { from: "P16", to: "P14", road: "Girls Hostel Road", bidirectional: true },
-        { from: "P14", to: "P13", road: "Girls Hostel Road", bidirectional: true },
-        { from: "P13", to: "P08", road: "Girls Hostel Road", bidirectional: true },
-        { from: "P08", to: "P17", road: "PVP Road North", bidirectional: true },
-        { from: "P17", to: "P18", road: "PVP Road", bidirectional: true },
-        { from: "P18", to: "P15", road: "PVP Road South", bidirectional: true },
-        { from: "P15", to: "P09", road: "Balachandra Layout Road", bidirectional: true },
-        { from: "P09", to: "P04", road: "Auditorium South Road", bidirectional: true },
-        { from: "P04", to: "P03", road: "South Exit Road", bidirectional: true },
-        { from: "P04", to: "P12", road: "Auditorium Front Road", bidirectional: true },
-        { from: "P12", to: "P06", road: "Auditorium Front Road", bidirectional: true },
-        { from: "P06", to: "P07", road: "West Campus Road", bidirectional: true },
-        { from: "P07", to: "P02", road: "West Campus Road", bidirectional: true }
+        { from: "P01", to: "P02", road: "Main Entrance Road", bidirectional: true, waypoints: [] },
+        { from: "P02", to: "P16", road: "Entrance Junction", bidirectional: true, waypoints: [] },
+        { from: "P16", to: "P10", road: "North Perimeter Road", bidirectional: true, waypoints: [] },
+        { from: "P10", to: "P11", road: "North Perimeter Road", bidirectional: true, waypoints: [] },
+        { from: "P11", to: "P05", road: "Indoor Stadium Road", bidirectional: true, waypoints: [] },
+        { from: "P16", to: "P14", road: "Girls Hostel Road", bidirectional: true, waypoints: [] },
+        { from: "P14", to: "P13", road: "Girls Hostel Road", bidirectional: true, waypoints: [] },
+        { from: "P13", to: "P08", road: "Girls Hostel Road", bidirectional: true, waypoints: [] },
+        { from: "P08", to: "P17", road: "PVP Road North", bidirectional: true, waypoints: [] },
+        { from: "P17", to: "P18", road: "PVP Road", bidirectional: true, waypoints: [] },
+        { from: "P18", to: "P15", road: "PVP Road South", bidirectional: true, waypoints: [] },
+        { from: "P15", to: "P09", road: "Balachandra Layout Road", bidirectional: true, waypoints: [] },
+        { from: "P09", to: "P04", road: "Auditorium South Road", bidirectional: true, waypoints: [] },
+        { from: "P04", to: "P03", road: "South Exit Road", bidirectional: true, waypoints: [] },
+        { from: "P04", to: "P12", road: "Auditorium Front Road", bidirectional: true, waypoints: [] },
+        { from: "P12", to: "P06", road: "Auditorium Front Road", bidirectional: true, waypoints: [] },
+        { from: "P06", to: "P07", road: "West Campus Road", bidirectional: true, waypoints: [] },
+        { from: "P07", to: "P02", road: "West Campus Road", bidirectional: true, waypoints: [] }
     ]
 };
 
@@ -170,7 +170,6 @@ async function seedCampusGraphIfEmpty() {
     }
 }
 
-// One-time clean slate so you can test fresh bookings, deletions, and quota refunds
 async function runOneTimeBookingReset() {
     const markerId = "reset_bookings_2026_12_29";
     const metaCol = db.collection("system_migrations");
@@ -277,6 +276,24 @@ app.get("/api/graph", async (req, res) => {
         });
     } catch (error) {
         res.status(500).json({ status: "error", message: "Unable to load campus graph" });
+    }
+});
+
+app.put("/api/admin/graph", requireAdmin, async (req, res) => {
+    try {
+        if (!db) return res.status(503).json({ status: "error", message: "Database connecting..." });
+        const nodes = Array.isArray(req.body.nodes) ? req.body.nodes : [];
+        const edges = Array.isArray(req.body.edges) ? req.body.edges : [];
+        if (!nodes.length) return res.status(400).json({ status: "error", message: "Graph nodes are required." });
+
+        await db.collection("campus_graph").updateOne(
+            { _id: "active_graph" },
+            { $set: { nodes, edges, updatedAt: new Date() } },
+            { upsert: true }
+        );
+        res.json({ status: "success", data: { nodes, edges } });
+    } catch (error) {
+        res.status(500).json({ status: "error", message: "Unable to update campus graph." });
     }
 });
 

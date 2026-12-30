@@ -81,17 +81,23 @@ export function buildCampusGraph(graphJson) {
   const adj = new Map();
 
   for (const n of graphJson.nodes || []) {
-    nodes.set(n.id, [n.lat, n.lng]);
+    const lat = Number(n.lat ?? n.latitude);
+    const lng = Number(n.lng ?? n.longitude);
+    if (!n.id || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    nodes.set(n.id, [lat, lng]);
     meta.set(n.id, {
       isDestination: n.isDestination !== false,
-      roadEnd: n.roadEnd || ""
+      roadEnd: n.roadEnd || n.label || ""
     });
     adj.set(n.id, []);
   }
 
-  const addEdge = (a, b, road = "", rawWaypoints = null) => {
+  const addEdge = (a, b, road = "", rawWaypoints = null, explicitWeight = null) => {
     const waypoints = normalizeWaypoints(rawWaypoints);
-    const cost = pathLengthMeters([nodes.get(a), ...waypoints, nodes.get(b)]);
+    const computedCost = pathLengthMeters([nodes.get(a), ...waypoints, nodes.get(b)]);
+    const cost = Number.isFinite(Number(explicitWeight)) && Number(explicitWeight) > 0
+      ? Number(explicitWeight)
+      : computedCost;
     if (!adj.get(a).some(e => e.to === b)) {
       adj.get(a).push({ to: b, cost, road, waypoints });
     }
@@ -100,10 +106,12 @@ export function buildCampusGraph(graphJson) {
   for (const e of graphJson.edges || []) {
     if (!nodes.has(e.from) || !nodes.has(e.to)) continue;
     const waypoints = normalizeWaypoints(e.waypoints);
-    addEdge(e.from, e.to, e.road || "", waypoints);
+    addEdge(e.from, e.to, e.road || "", waypoints, e.weight ?? e.cost);
     if (e.bidirectional !== false) {
-      const revWaypoints = waypoints.length > 0 ? [...waypoints].reverse() : [];
-      addEdge(e.to, e.from, e.road || "", revWaypoints);
+      const revWaypoints = Array.isArray(e.reverseWaypoints) && e.reverseWaypoints.length > 0
+        ? normalizeWaypoints(e.reverseWaypoints)
+        : (waypoints.length > 0 ? [...waypoints].reverse() : []);
+      addEdge(e.to, e.from, e.road || "", revWaypoints, e.weight ?? e.cost);
     }
   }
 
@@ -140,7 +148,8 @@ export function findShortestRoute(graph, startId, goalId) {
   const cameFrom = new Map();
   const cameEdge = new Map();
   const gScore = new Map([[startId, 0]]);
-  const fScore = new Map([[startId, haversineMeters(nodes.get(startId), nodes.get(goalId))]]);
+  // Admissible heuristic: 0 gives exact Dijkstra over graph edge weights/waypoints
+  const fScore = new Map([[startId, 0]]);
 
   while (open.size > 0) {
     let current = null;
@@ -216,7 +225,7 @@ export function findShortestRoute(graph, startId, goalId) {
         cameFrom.set(edge.to, current);
         cameEdge.set(edge.to, edge);
         gScore.set(edge.to, tentativeG);
-        fScore.set(edge.to, tentativeG + haversineMeters(nodes.get(edge.to), nodes.get(goalId)));
+        fScore.set(edge.to, tentativeG);
         open.add(edge.to);
       }
     }
@@ -225,7 +234,6 @@ export function findShortestRoute(graph, startId, goalId) {
   return null;
 }
 
-// OSRM routing is disabled so campus polylines always stay inside campus_graph (P01-P18).
 export async function snapToWalkableRoads(coords) {
   return Array.isArray(coords) ? coords : [];
 }
@@ -246,9 +254,10 @@ export async function drawCampusRoute(map, graph, startLocationOrId, goalLocatio
   }
 
   const polyline = L.polyline(result.coords, {
-    color: "#14b8a6",
+    pane: map.getPane("routePane") ? "routePane" : "overlayPane",
+    color: "#0F766E",
     weight: 6,
-    opacity: 0.92,
+    opacity: 0.94,
     lineJoin: "round",
     lineCap: "round"
   }).addTo(map);

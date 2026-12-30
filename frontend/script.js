@@ -127,7 +127,7 @@ function getRoadEndCoordForLocation(name) {
     const doc = getLocationDocByName(name) || findMapLocation(name);
     const api = window.CampusNavModule;
     if (graph && api && doc) {
-        const nodeId = api.resolveDestinationNode(graph, doc);
+        const nodeId = resolveGraphNodeIdForLocation(name, graph, api);
         if (nodeId && graph.nodes.has(nodeId)) {
             const [lat, lng] = graph.nodes.get(nodeId);
             return { nodeId, lat, lng, roadEnd: graph.meta?.get(nodeId)?.roadEnd || "" };
@@ -316,8 +316,24 @@ async function loadLocations() {
 
 
 // =====================================
-// 9. LOCATION NAME TO MAP MARKER
+// 9. LOCATION NAME TO MAP MARKER & GRAPH NODE
 // =====================================
+
+const LOCATION_NODE_MAP = {
+    "main gate": "P01",
+    "college canteen": "P02",
+    "student parking": "P02",
+    "central library": "P10",
+    "indoor stadium": "P05",
+    "college ground": "P08",
+    "boys hostel": "P17",
+    "mechanical department": "P13",
+    "ise department": "P15",
+    "cse department": "P09",
+    "dr ait auditorium": "P12",
+    "ambedkar park": "P06",
+    "ambedkar statue": "P03"
+};
 
 function findMapLocation(databaseName) {
     const name = String(databaseName || "").toLowerCase();
@@ -327,6 +343,14 @@ function findMapLocation(databaseName) {
     };
     const resolvedName = aliases[name] || name;
     return campusLocations.find(location => location.name.toLowerCase() === resolvedName);
+}
+
+function resolveGraphNodeIdForLocation(name, graph, api) {
+    const lower = String(name || "").trim().toLowerCase();
+    const mapped = LOCATION_NODE_MAP[lower];
+    if (mapped && graph.nodes.has(mapped)) return mapped;
+    const doc = getLocationDocByName(name) || findMapLocation(name);
+    return api.resolveDestinationNode(graph, doc);
 }
 
 // =====================================
@@ -484,8 +508,7 @@ navigateButton.addEventListener("click", async function() {
         return;
     }
 
-    const goalDoc = getLocationDocByName(goal) || findMapLocation(goal);
-    const goalNodeId = api.resolveDestinationNode(graph, goalDoc);
+    const goalNodeId = resolveGraphNodeIdForLocation(goal, graph, api);
     if (!goalNodeId) {
         result.innerHTML = "<p>Could not map destination to a road-end node.</p>";
         return;
@@ -523,8 +546,7 @@ navigateButton.addEventListener("click", async function() {
         return;
     }
 
-    const startDoc = getLocationDocByName(start) || findMapLocation(start);
-    const startNodeId = api.resolveDestinationNode(graph, startDoc);
+    const startNodeId = resolveGraphNodeIdForLocation(start, graph, api);
     const route = api.findShortestRoute(graph, startNodeId, goalNodeId);
     if (!route) {
         result.innerHTML = "<p>No walkable route found between these locations.</p>";
@@ -567,7 +589,7 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) 
     const routeCoords = route.coords;
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
-        color: "#14b8a6",
+        color: "#0F766E",
         weight: 6,
         opacity: 0.95
     }).addTo(map);
@@ -621,7 +643,7 @@ async function drawPathOnMap(startName, goalName, route) {
     const routeCoords = route.coords;
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
-        color: "#14b8a6",
+        color: "#0F766E",
         weight: 6,
         opacity: 0.95
     }).addTo(map);
