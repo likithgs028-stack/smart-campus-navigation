@@ -1,42 +1,4 @@
 {
-  "nodes": [
-    { "id": "P01", "lat": 12.9643249, "lng": 77.5051090, "isDestination": true, "roadEnd": "Main Entrance Road" },
-    { "id": "P02", "lat": 12.9642866, "lng": 77.5052441, "isDestination": true, "roadEnd": "Entrance Junction" },
-    { "id": "P03", "lat": 12.9626242, "lng": 77.5052079, "isDestination": true, "roadEnd": "South Exit Road" },
-    { "id": "P04", "lat": 12.9630176, "lng": 77.5056686, "isDestination": true, "roadEnd": "Auditorium South Road" },
-    { "id": "P05", "lat": 12.9650172, "lng": 77.5060169, "isDestination": true, "roadEnd": "Indoor Stadium Road" },
-    { "id": "P06", "lat": 12.9633035, "lng": 77.5055395, "isDestination": true, "roadEnd": "West Campus Road" },
-    { "id": "P07", "lat": 12.9635067, "lng": 77.5054201, "isDestination": true, "roadEnd": "West Campus Road" },
-    { "id": "P08", "lat": 12.9646245, "lng": 77.5064914, "isDestination": true, "roadEnd": "Girls Hostel Road" },
-    { "id": "P09", "lat": 12.9628748, "lng": 77.5063780, "isDestination": true, "roadEnd": "Balachandra Layout Road" },
-    { "id": "P10", "lat": 12.9645921, "lng": 77.5054094, "isDestination": true, "roadEnd": "North Perimeter Road" },
-    { "id": "P11", "lat": 12.9652894, "lng": 77.5055486, "isDestination": true, "roadEnd": "North Perimeter Road" },
-    { "id": "P12", "lat": 12.9633218, "lng": 77.5056133, "isDestination": true, "roadEnd": "Auditorium Front Road" },
-    { "id": "P13", "lat": 12.9641867, "lng": 77.5062781, "isDestination": true, "roadEnd": "Girls Hostel Road" },
-    { "id": "P14", "lat": 12.9642399, "lng": 77.5059355, "isDestination": true, "roadEnd": "Girls Hostel Road" },
-    { "id": "P15", "lat": 12.9638759, "lng": 77.5069949, "isDestination": true, "roadEnd": "PVP Road South" },
-    { "id": "P16", "lat": 12.9643830, "lng": 77.5053689, "isDestination": true, "roadEnd": "Entrance Junction" },
-    { "id": "P17", "lat": 12.9649836, "lng": 77.5074067, "isDestination": true, "roadEnd": "PVP Road" },
-    { "id": "P18", "lat": 12.9643481, "lng": 77.5071579, "isDestination": true, "roadEnd": "PVP Road South" }
-  ],
-  "edges": [
-    { "from": "P01", "to": "P02", "road": "Main Entrance Road", "bidirectional": true },
-    { "from": "P02", "to": "P16", "road": "Entrance Junction", "bidirectional": true },
-    { "from": "P16", "to": "P10", "road": "North Perimeter Road", "bidirectional": true },
-    { "from": "P10", "to": "P11", "road": "North Perimeter Road", "bidirectional": true },
-    { "from": "P11", "to": "P05", "road": "Indoor Stadium Road", "bidirectional": true },
-    { "from": "P16", "to": "P14", "road": "Girls Hostel Road", "bidirectional": true },
-    { "from": "P14", "to": "P13", "road": "Girls Hostel Road", "bidirectional": true },
-    { "from": "P13", "to": "P08", "road": "Girls Hostel Road", "bidirectional": true },
-    { "from": "P08", "to": "P17", "road": "PVP Road North", "bidirectional": true },
-    { "from": "P17", "to": "P18", "road": "PVP Road", "bidirectional": true },
-    { "from": "P18", "to": "P15", "road": "PVP Road South", "bidirectional": true },
-    { "from": "P15", "to": "P09", "road": "Balachandra Layout Road", "bidirectional": true },
-    { "from": "P09", "to": "P04", "road": "Auditorium South Road", "bidirectional": true },
-    { "from": "P04", "to": "P03", "road": "South Exit Road", "bidirectional": true },
-    { "from": "P04", "to": "P12", "road": "Auditorium Front Road", "bidirectional": true },
-    { "from": "P12", "to": "P06", "road": "Auditorium Front Road", "bidirectional": true },
-    { "from": "P06", "to": "P07", "road": "West Campus Road", "bidirectional": true },
-    { "from": "P07", "to": "P02", "road": "West Campus Road", "bidirectional": true }
-  ]
+  "nodes": [],
+  "edges": []
 }

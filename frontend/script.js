@@ -73,24 +73,10 @@ document.querySelectorAll('#availability-section-view input[type="text"]').forEa
 
 
 // =====================================
-// 2. ORIGINAL 13 CAMPUS LOCATIONS
+// 2. CAMPUS LOCATIONS (CLEARED — READY FOR NEW COORDINATES)
 // =====================================
 
-const campusLocations = [
-    { name: "Central Library", lat: 12.964603, lng: 77.505563 },
-    { name: "Dr AIT Auditorium", lat: 12.963446, lng: 77.505928 },
-    { name: "Main Gate", lat: 12.964310, lng: 77.505188 },
-    { name: "Student Parking", lat: 12.964157, lng: 77.505232 },
-    { name: "Ambedkar Park", lat: 12.963021, lng: 77.505350 },
-    { name: "Ambedkar Statue", lat: 12.963156, lng: 77.505421 },
-    { name: "ISE Department", lat: 12.963763, lng: 77.506467 },
-    { name: "Mechanical Department", lat: 12.964046, lng: 77.506642 },
-    { name: "college Canteen", lat: 12.964419, lng: 77.505241 },
-    { name: "Boys Hostel", lat: 12.966004, lng: 77.505694 },
-    { name: "Indoor Stadium", lat: 12.964938, lng: 77.506016 },
-    { name: "College Ground", lat: 12.965528, lng: 77.506354 },
-    { name: "CSE Department", lat: 12.963209, lng: 77.506152 }
-];
+const campusLocations = [];
 
 // =====================================
 // 3. DATABASE DATA
@@ -101,7 +87,7 @@ let allRooms = [];
 let timetableData = null;
 
 const locationMarkers = new Map();
-let rawCampusGraph = null;
+let rawCampusGraph = { nodes: [], edges: [] };
 let navGraph = null;
 let currentRouteLine = null;
 let liveRouteLine = null;
@@ -254,7 +240,7 @@ L.tileLayer(
 
 
 // =====================================
-// 6. COLLEGE MARKER
+// 6. COLLEGE MARKER (ONLY PIN ON MAP)
 // =====================================
 
 const campusMarker = L.marker([12.9646, 77.50659]).addTo(map);
@@ -262,22 +248,7 @@ campusMarker.bindPopup("<b>Dr. Ambedkar Institute of Technology</b>");
 
 
 // =====================================
-// 7. ADD ALL 13 MAP MARKERS
-// =====================================
-
-campusLocations.forEach(function(location) {
-    const marker = L.marker([location.lat, location.lng]).addTo(map);
-    marker.bindPopup(`
-        <b>${escapeHTML(location.name)}</b>
-        <br>Latitude: ${location.lat}
-        <br>Longitude: ${location.lng}
-    `);
-    locationMarkers.set(location.name, marker);
-});
-
-
-// =====================================
-// 8. LOAD LOCATIONS FROM MONGODB
+// 7. LOAD LOCATIONS FROM MONGODB
 // =====================================
 
 async function loadLocations() {
@@ -316,33 +287,14 @@ async function loadLocations() {
 
 
 // =====================================
-// 9. LOCATION NAME TO MAP MARKER & GRAPH NODE
+// 8. LOCATION NAME TO GRAPH NODE (CLEARED)
 // =====================================
 
-const LOCATION_NODE_MAP = {
-    "main gate": "P01",
-    "college canteen": "P02",
-    "student parking": "P02",
-    "central library": "P10",
-    "indoor stadium": "P05",
-    "college ground": "P08",
-    "boys hostel": "P17",
-    "mechanical department": "P13",
-    "ise department": "P15",
-    "cse department": "P09",
-    "dr ait auditorium": "P12",
-    "ambedkar park": "P06",
-    "ambedkar statue": "P03"
-};
+const LOCATION_NODE_MAP = {};
 
 function findMapLocation(databaseName) {
     const name = String(databaseName || "").toLowerCase();
-    const aliases = {
-        "central library": "Central Library",
-        "college canteen": "college Canteen"
-    };
-    const resolvedName = aliases[name] || name;
-    return campusLocations.find(location => location.name.toLowerCase() === resolvedName);
+    return campusLocations.find(location => location.name.toLowerCase() === name);
 }
 
 function resolveGraphNodeIdForLocation(name, graph, api) {
@@ -354,7 +306,7 @@ function resolveGraphNodeIdForLocation(name, graph, api) {
 }
 
 // =====================================
-// 10. ROAD-END A* + GRAPH WAYPOINT ROUTING
+// 9. ROAD-END A* + GRAPH WAYPOINT ROUTING
 // =====================================
 
 function closestPointOnPolyline(userLatLng, routeLatLngs) {
@@ -503,8 +455,8 @@ navigateButton.addEventListener("click", async function() {
 
     const graph = ensureNavGraph();
     const api = window.CampusNavModule;
-    if (!graph || !api) {
-        result.innerHTML = "<p>Campus road graph is still loading. Try again in a moment.</p>";
+    if (!graph || !api || graph.nodes.size === 0) {
+        result.innerHTML = "<p>Campus routes are currently cleared. Add new coordinates and edges first.</p>";
         return;
     }
 
@@ -670,7 +622,7 @@ async function drawPathOnMap(startName, goalName, route) {
 }
 
 // =====================================
-// 11. LOAD ROOMS FROM MONGODB
+// 10. LOAD ROOMS FROM MONGODB
 // =====================================
 
 async function loadRooms() {
@@ -700,7 +652,7 @@ async function loadRooms() {
 }
 
 // =====================================
-// 11.5 LOAD TIMETABLE FROM BACKEND
+// 10.5 LOAD TIMETABLE FROM BACKEND
 // =====================================
 
 async function loadTimetable() {
@@ -720,7 +672,7 @@ async function loadTimetable() {
 }
 
 // =====================================
-// 12. UPDATE ROOM DROPDOWN + PERSIST MANUAL ROOMS
+// 11. UPDATE ROOM DROPDOWN + PERSIST MANUAL ROOMS
 // =====================================
 
 function loadSavedCustomRooms() {
@@ -862,7 +814,7 @@ if (roomType) {
 }
 
 // =====================================
-// 13. CHECK ROOM AVAILABILITY (BY PERIOD)
+// 12. CHECK ROOM AVAILABILITY (BY PERIOD)
 // =====================================
 
 const PERIOD_SLOT_MAP = {
@@ -968,7 +920,7 @@ if (checkAvailabilityButton) {
 }
 
 // =====================================
-// 13B. STUDENT TIMETABLE (BRANCH, SEM, A-Z)
+// 12B. STUDENT TIMETABLE (BRANCH, SEM, A-Z)
 // =====================================
 
 const DAYS_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -1397,7 +1349,7 @@ studentSem?.addEventListener("change", () => { if (studentBranch?.value && stude
 studentSection?.addEventListener("change", () => { if (studentBranch?.value && studentSem?.value) renderStudentTimetable(false); });
 
 // =====================================
-// 13.5 LOAD CAMPUS GRAPH
+// 12.5 LOAD CAMPUS GRAPH
 // =====================================
 
 async function loadGraph() {
@@ -1421,7 +1373,7 @@ window.addEventListener("campus-nav-ready", () => {
 });
 
 // =====================================
-// 14. START FRONTEND
+// 13. START FRONTEND
 // =====================================
 
 loadLocations();
@@ -1430,7 +1382,7 @@ loadTimetable();
 loadGraph();
 
 // =====================================
-// 15. LIVE GPS TRACKING (BLUE DOT)
+// 14. LIVE GPS TRACKING (BLUE DOT)
 // =====================================
 
 const locateMeBtn = document.getElementById("locateMeBtn");
@@ -1496,7 +1448,7 @@ locateMeBtn?.addEventListener("click", function() {
 });
 
 // =====================================
-// 16. TAB SWITCHER FUNCTION
+// 15. TAB SWITCHER FUNCTION
 // =====================================
 
 function switchTab(tabId, triggerEl = null) {

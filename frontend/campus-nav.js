@@ -1,23 +1,4 @@
-export const CAMPUS_COORDS = [
-  [12.9643249, 77.5051090],
-  [12.9642866, 77.5052441],
-  [12.9626242, 77.5052079],
-  [12.9630176, 77.5056686],
-  [12.9650172, 77.5060169],
-  [12.9633035, 77.5055395],
-  [12.9635067, 77.5054201],
-  [12.9646245, 77.5064914],
-  [12.9628748, 77.5063780],
-  [12.9645921, 77.5054094],
-  [12.9652894, 77.5055486],
-  [12.9633218, 77.5056133],
-  [12.9641867, 77.5062781],
-  [12.9642399, 77.5059355],
-  [12.9638759, 77.5069949],
-  [12.9643830, 77.5053689],
-  [12.9649836, 77.5074067],
-  [12.9643481, 77.5071579]
-];
+export const CAMPUS_COORDS = [];
 
 function haversineMeters([lat1, lng1], [lat2, lng2]) {
   const R = 6371000;
@@ -148,7 +129,6 @@ export function findShortestRoute(graph, startId, goalId) {
   const cameFrom = new Map();
   const cameEdge = new Map();
   const gScore = new Map([[startId, 0]]);
-  // Admissible heuristic: 0 gives exact Dijkstra over graph edge weights/waypoints
   const fScore = new Map([[startId, 0]]);
 
   while (open.size > 0) {
