@@ -1,4 +1,10 @@
-export const CAMPUS_COORDS = [];
+export const CAMPUS_COORDS = [
+  [12.9642879, 77.5052401],
+  [12.9642830, 77.5053293],
+  [12.9642213, 77.5056263],
+  [12.9641576, 77.5061236],
+  [12.9641749, 77.5062241]
+];
 
 function haversineMeters([lat1, lng1], [lat2, lng2]) {
   const R = 6371000;

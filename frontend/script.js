@@ -73,10 +73,30 @@ document.querySelectorAll('#availability-section-view input[type="text"]').forEa
 
 
 // =====================================
-// 2. CAMPUS LOCATIONS (CLEARED — READY FOR NEW COORDINATES)
+// 2. CAMPUS LOCATIONS (NO EXTRA PINS ON MAP)
 // =====================================
 
 const campusLocations = [];
+
+const DEFAULT_MAIN_TO_MECH_GRAPH = {
+    nodes: [
+        { id: "MAIN_GATE", lat: 12.9642879, lng: 77.5052401, isDestination: true, roadEnd: "Main Gate" },
+        { id: "MECH_DEPT", lat: 12.9641749, lng: 77.5062241, isDestination: true, roadEnd: "Mechanical Department" }
+    ],
+    edges: [
+        {
+            from: "MAIN_GATE",
+            to: "MECH_DEPT",
+            road: "Main Gate to Mechanical Department Road",
+            bidirectional: true,
+            waypoints: [
+                [12.9642830, 77.5053293],
+                [12.9642213, 77.5056263],
+                [12.9641576, 77.5061236]
+            ]
+        }
+    ]
+};
 
 // =====================================
 // 3. DATABASE DATA
@@ -87,7 +107,7 @@ let allRooms = [];
 let timetableData = null;
 
 const locationMarkers = new Map();
-let rawCampusGraph = { nodes: [], edges: [] };
+let rawCampusGraph = DEFAULT_MAIN_TO_MECH_GRAPH;
 let navGraph = null;
 let currentRouteLine = null;
 let liveRouteLine = null;
@@ -112,15 +132,18 @@ function getRoadEndCoordForLocation(name) {
     const graph = ensureNavGraph();
     const doc = getLocationDocByName(name) || findMapLocation(name);
     const api = window.CampusNavModule;
-    if (graph && api && doc) {
+    if (graph && api) {
         const nodeId = resolveGraphNodeIdForLocation(name, graph, api);
         if (nodeId && graph.nodes.has(nodeId)) {
             const [lat, lng] = graph.nodes.get(nodeId);
             return { nodeId, lat, lng, roadEnd: graph.meta?.get(nodeId)?.roadEnd || "" };
         }
     }
-    const fallback = findMapLocation(name);
-    return fallback ? { nodeId: null, lat: fallback.lat, lng: fallback.lng, roadEnd: "" } : null;
+    if (doc) {
+        const fallback = findMapLocation(name);
+        return fallback ? { nodeId: null, lat: fallback.lat, lng: fallback.lng, roadEnd: "" } : null;
+    }
+    return null;
 }
 
 // =====================================
@@ -287,10 +310,13 @@ async function loadLocations() {
 
 
 // =====================================
-// 8. LOCATION NAME TO GRAPH NODE (CLEARED)
+// 8. LOCATION NAME TO GRAPH NODE
 // =====================================
 
-const LOCATION_NODE_MAP = {};
+const LOCATION_NODE_MAP = {
+    "main gate": "MAIN_GATE",
+    "mechanical department": "MECH_DEPT"
+};
 
 function findMapLocation(databaseName) {
     const name = String(databaseName || "").toLowerCase();
@@ -1357,7 +1383,9 @@ async function loadGraph() {
         const response = await fetch(`${API_BASE}/graph?_=${Date.now()}`, { cache: "no-store" });
         const responseData = await response.json();
         if (responseData.status === "success" && responseData.data) {
-            rawCampusGraph = responseData.data;
+            const incoming = responseData.data;
+            const hasMainToMech = Array.isArray(incoming.nodes) && incoming.nodes.some(n => n.id === "MAIN_GATE");
+            rawCampusGraph = hasMainToMech ? incoming : DEFAULT_MAIN_TO_MECH_GRAPH;
             navGraph = null;
             ensureNavGraph();
             if (activeDestinationName) renderRouteDetails();
