@@ -98,7 +98,7 @@ const BUILDING_COORD_OVERRIDES = {
     "college canteen": [12.964419, 77.505241]
 };
 
-// Road-end stop nodes (Ambedkar Park uses P04 so it stays on the road and avoids P12)
+// Road-end stop nodes (Ambedkar Park & Statue use P04 and bypass P12)
 const ROAD_END_NODE_OVERRIDES = {
     "main gate": "P01",
     "college canteen": "P16",
@@ -186,11 +186,36 @@ let lastRouteSummaryHtml = "";
 let activeDestinationName = "";
 let latestUserCoords = null;
 
+function ensureRequiredGraphEdges(graphPayload) {
+    if (!graphPayload || !Array.isArray(graphPayload.nodes)) return graphPayload;
+    const nodeIds = new Set(graphPayload.nodes.map(n => n.id));
+    const edges = Array.isArray(graphPayload.edges) ? [...graphPayload.edges] : [];
+
+    // Guarantee direct P06 <-> P04 road edge so Ambedkar Park routes stay on the road without entering P12
+    if (nodeIds.has("P06") && nodeIds.has("P04")) {
+        const hasP06ToP04 = edges.some(
+            e => (e.from === "P06" && e.to === "P04") || (e.from === "P04" && e.to === "P06")
+        );
+        if (!hasP06ToP04) {
+            edges.push({
+                from: "P06",
+                to: "P04",
+                road: "West Campus Road to South Road",
+                bidirectional: true,
+                waypoints: []
+            });
+        }
+    }
+
+    return { ...graphPayload, edges };
+}
+
 function ensureNavGraph() {
     if (navGraph) return navGraph;
     const api = window.CampusNavModule;
     if (!api || !rawCampusGraph || !Array.isArray(rawCampusGraph.nodes)) return null;
-    navGraph = api.buildCampusGraph(rawCampusGraph);
+    const patchedGraph = ensureRequiredGraphEdges(rawCampusGraph);
+    navGraph = api.buildCampusGraph(patchedGraph);
     return navGraph;
 }
 
@@ -680,7 +705,8 @@ navigateButton.addEventListener("click", async function() {
         return;
     }
 
-    const blockedNodeId = String(goal).trim().toLowerCase() === "ambedkar park" ? "P12" : null;
+    const goalLower = String(goal).trim().toLowerCase();
+    const blockedNodeId = (goalLower === "ambedkar park" || goalLower === "ambedkar statue") ? "P12" : null;
 
     if (start === LIVE_LOCATION_VALUE) {
         if (!latestUserCoords) {
@@ -1673,7 +1699,7 @@ async function loadGraph() {
         if (responseData.status === "success" && responseData.data) {
             const incoming = responseData.data;
             const hasNodes = Array.isArray(incoming.nodes) && incoming.nodes.length > 0;
-            rawCampusGraph = hasNodes ? incoming : DEFAULT_CAMPUS_GRAPH;
+            rawCampusGraph = ensureRequiredGraphEdges(hasNodes ? incoming : DEFAULT_CAMPUS_GRAPH);
             navGraph = null;
             ensureNavGraph();
             if (activeDestinationName) renderRouteDetails();
