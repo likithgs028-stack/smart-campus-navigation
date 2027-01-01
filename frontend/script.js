@@ -73,13 +73,13 @@ document.querySelectorAll('#availability-section-view input[type="text"]').forEa
 
 
 // =====================================
-// 2. CAMPUS LOCATIONS (FROM smart_campus.locations.json)
+// 2. CAMPUS LOCATIONS
 // =====================================
 
 const FALLBACK_BUILDING_LOCATIONS = [
-    { name: "College Canteen", type: "Canteen", building: "Canteen Building", latitude: 12.9652, longitude: 77.507, description: "College food and refreshment area" },
+    { name: "College Canteen", type: "Canteen", building: "Canteen Building", latitude: 12.964419, longitude: 77.505241, description: "College food and refreshment area" },
     { name: "Ambedkar Park", type: "Park", building: "Campus Park", latitude: 12.963021, longitude: 77.50535, description: "Dr. B R Ambedkar Park" },
-    { name: "Central Library", type: "Library", building: "Library Building", latitude: 12.965, longitude: 77.5068, description: "Central library of the college" },
+    { name: "Central Library", type: "Library", building: "Library Building", latitude: 12.9645810, longitude: 77.5055492, description: "Central library of the college" },
     { name: "Dr AIT Auditorium", type: "Auditorium", building: "Auditorium", latitude: 12.963446, longitude: 77.505928, description: "College auditorium" },
     { name: "Student Parking", type: "Parking", building: "Parking Area", latitude: 12.964157, longitude: 77.505232, description: "Student parking area" },
     { name: "Mechanical Department", type: "Department", building: "Mechanical Block", latitude: 12.964046, longitude: 77.506642, description: "Mechanical Engineering Department" },
@@ -92,9 +92,17 @@ const FALLBACK_BUILDING_LOCATIONS = [
     { name: "CSE Department", type: "Department", building: "CSE Block", latitude: 12.963209, longitude: 77.506152, description: "Computer Science and Engineering Department" }
 ];
 
-// CSE Department and ISE Department stop at P12 (exact same road-end stop as Dr AIT Auditorium)
+// Exact building pin overrides for landmarks whose MongoDB coordinates were offset
+const BUILDING_COORD_OVERRIDES = {
+    "central library": [12.9645810, 77.5055492],
+    "college canteen": [12.964419, 77.505241]
+};
+
+// Road-end stop nodes
 const ROAD_END_NODE_OVERRIDES = {
     "main gate": "P01",
+    "college canteen": "P16",
+    "central library": "P10",
     "dr ait auditorium": "P12",
     "cse department": "P12",
     "ise department": "P12",
@@ -112,7 +120,7 @@ const DEFAULT_CAMPUS_GRAPH = {
         { id: "P07", lat: 12.9635067, lng: 77.5054201, isDestination: true, roadEnd: "West Campus Road" },
         { id: "P08", lat: 12.9646245, lng: 77.5064914, isDestination: true, roadEnd: "Girls Hostel Road" },
         { id: "P09", lat: 12.9628748, lng: 77.5063780, isDestination: true, roadEnd: "Balachandra Layout Road" },
-        { id: "P10", lat: 12.9645921, lng: 77.5054094, isDestination: true, roadEnd: "North Perimeter Road" },
+        { id: "P10", lat: 12.9645921, lng: 77.5054094, isDestination: true, roadEnd: "Central Library Road-End" },
         { id: "P11", lat: 12.9652894, lng: 77.5055486, isDestination: true, roadEnd: "North Perimeter Road" },
         { id: "P12", lat: 12.9633218, lng: 77.5056133, isDestination: true, roadEnd: "Auditorium Front Road" },
         { id: "P13", lat: 12.9641749, lng: 77.5062241, isDestination: true, roadEnd: "Mechanical Department Road-End" },
@@ -165,12 +173,12 @@ let timetableData = null;
 
 let rawCampusGraph = DEFAULT_CAMPUS_GRAPH;
 let navGraph = null;
-let currentRouteLine = null;       // Solid teal polyline along campus road (trimmed at roadEndCoord)
-let startWalkLine = null;          // Curved red dotted connector from start building to road start node
-let destinationWalkLine = null;    // Curved red dotted arc from road-end node to destination building
-let destinationPinMarker = null;   // Dropped pin placed at exact destination building
-let roadEndDotMarker = null;       // Marker where the solid road line stops
-let liveRouteLine = null;          // Red dashed connector from live GPS to active route
+let currentRouteLine = null;
+let startWalkLine = null;
+let destinationWalkLine = null;
+let destinationPinMarker = null;
+let roadEndDotMarker = null;
+let liveRouteLine = null;
 let lastRouteSummaryHtml = "";
 let activeDestinationName = "";
 let latestUserCoords = null;
@@ -194,6 +202,10 @@ function getLocationDocByName(name) {
 
 function getBuildingLatLng(doc) {
     if (!doc) return null;
+    const lower = String(doc.name || "").trim().toLowerCase();
+    if (BUILDING_COORD_OVERRIDES[lower]) {
+        return [...BUILDING_COORD_OVERRIDES[lower]];
+    }
     const lat = Number(doc.latitude ?? doc.lat);
     const lng = Number(doc.longitude ?? doc.lng);
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
@@ -480,7 +492,8 @@ function resolveGraphNodeIdForLocation(name, graph, api) {
     const doc = getLocationDocByName(name);
     if (!doc) return null;
     if (doc.nodeId && graph.nodes.has(doc.nodeId)) return doc.nodeId;
-    return api.resolveDestinationNode(graph, doc);
+    const coords = getBuildingLatLng(doc);
+    return api.resolveDestinationNode(graph, coords ? { latitude: coords[0], longitude: coords[1] } : doc);
 }
 
 // =====================================
@@ -715,7 +728,7 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalDoc, route) {
     const goalBuildingLatLng = getBuildingLatLng(goalDoc);
     const roadEndCoord = navGraph.nodes.get(route.destinationNodeId);
 
-    // 1. Solid teal line trimmed right at the road-end stop (P12 for Auditorium, CSE & ISE)
+    // 1. Solid teal line trimmed right at the road-end stop (P10 for Central Library)
     const routeCoords = trimCoordsAtStop(route.coords, roadEndCoord);
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
@@ -829,7 +842,7 @@ async function drawPathOnMap(startDoc, goalDoc, route) {
         }
     }
 
-    // 2. Solid teal line trimmed right at the road-end stop (P12 for Auditorium, CSE & ISE)
+    // 2. Solid teal line trimmed right at the road-end stop (P10 for Central Library)
     const routeCoords = trimCoordsAtStop(route.coords, roadEndCoord);
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
