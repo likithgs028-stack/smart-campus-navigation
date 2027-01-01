@@ -162,8 +162,8 @@ let timetableData = null;
 
 let rawCampusGraph = DEFAULT_CAMPUS_GRAPH;
 let navGraph = null;
-let currentRouteLine = null;       // Solid teal polyline along campus road
-let startWalkLine = null;          // Curved dotted connector from start building to road start node
+let currentRouteLine = null;       // Solid teal polyline along campus road (trimmed at roadEndCoord)
+let startWalkLine = null;          // Curved red dotted connector from start building to road start node
 let destinationWalkLine = null;    // Curved red dotted arc from road-end node to destination building
 let destinationPinMarker = null;   // Dropped pin placed at exact destination building
 let roadEndDotMarker = null;       // Marker where the solid road line stops
@@ -222,6 +222,28 @@ function buildParabolicCurve(startLatLng, endLatLng, liftRatio = 0.28, segments 
         points.push([lat, lng]);
     }
     return points;
+}
+
+function trimCoordsAtStop(coords, stopLatLng) {
+    if (!Array.isArray(coords) || coords.length === 0) return [];
+    if (!Array.isArray(stopLatLng)) return [...coords];
+
+    let closestIdx = 0;
+    let minDist = Infinity;
+    for (let i = 0; i < coords.length; i++) {
+        const d = map.distance(coords[i], stopLatLng);
+        if (d < minDist) {
+            minDist = d;
+            closestIdx = i;
+        }
+    }
+
+    const trimmed = coords.slice(0, closestIdx + 1);
+    const last = trimmed[trimmed.length - 1];
+    if (!last || map.distance(last, stopLatLng) > 0.5) {
+        trimmed.push([stopLatLng[0], stopLatLng[1]]);
+    }
+    return trimmed;
 }
 
 function clearActiveRouteLayers() {
@@ -663,9 +685,7 @@ navigateButton.addEventListener("click", async function() {
 });
 
 if (showLiveToDestRoute) {
-    showLiveToDestRoute.addEventListener("change", function() {
-        renderRouteDetails();
-    });
+    showLiveToDestRoute.addEventListener("change", renderRouteDetails);
 }
 
 endLocation.addEventListener("change", function() {
@@ -692,8 +712,8 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalDoc, route) {
     const goalBuildingLatLng = getBuildingLatLng(goalDoc);
     const roadEndCoord = navGraph.nodes.get(route.destinationNodeId);
 
-    // 1. Solid teal line along the campus road network up to the road-end stop
-    const routeCoords = route.coords;
+    // 1. Solid teal line trimmed right at the road-end stop (no extra tail past the red marker)
+    const routeCoords = trimCoordsAtStop(route.coords, roadEndCoord);
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
         color: "#0F766E",
@@ -806,8 +826,8 @@ async function drawPathOnMap(startDoc, goalDoc, route) {
         }
     }
 
-    // 2. Solid teal line along the campus road up to the road-end stop
-    const routeCoords = route.coords;
+    // 2. Solid teal line trimmed right at the road-end stop (no extra tail past the red marker)
+    const routeCoords = trimCoordsAtStop(route.coords, roadEndCoord);
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
         color: "#0F766E",
