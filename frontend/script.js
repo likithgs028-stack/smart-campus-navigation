@@ -92,9 +92,11 @@ const FALLBACK_BUILDING_LOCATIONS = [
     { name: "CSE Department", type: "Department", building: "CSE Block", latitude: 12.963209, longitude: 77.506152, description: "Computer Science and Engineering Department" }
 ];
 
+// CSE Department stops at P12 (exact same road-end stop as Dr AIT Auditorium)
 const ROAD_END_NODE_OVERRIDES = {
     "main gate": "P01",
-    "cse department": "P04",
+    "dr ait auditorium": "P12",
+    "cse department": "P12",
     "mechanical department": "P13"
 };
 
@@ -103,7 +105,7 @@ const DEFAULT_CAMPUS_GRAPH = {
         { id: "P01", lat: 12.9642879, lng: 77.5052401, isDestination: true, roadEnd: "Main Gate" },
         { id: "P02", lat: 12.9642866, lng: 77.5052441, isDestination: true, roadEnd: "Entrance Junction" },
         { id: "P03", lat: 12.9626242, lng: 77.5052079, isDestination: true, roadEnd: "South Exit Road" },
-        { id: "P04", lat: 12.9630176, lng: 77.5056686, isDestination: true, roadEnd: "CSE Turn Junction" },
+        { id: "P04", lat: 12.9630176, lng: 77.5056686, isDestination: true, roadEnd: "Auditorium South Road" },
         { id: "P05", lat: 12.9650172, lng: 77.5060169, isDestination: true, roadEnd: "Indoor Stadium Road" },
         { id: "P06", lat: 12.9633035, lng: 77.5055395, isDestination: true, roadEnd: "West Campus Road" },
         { id: "P07", lat: 12.9635067, lng: 77.5054201, isDestination: true, roadEnd: "West Campus Road" },
@@ -712,7 +714,7 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalDoc, route) {
     const goalBuildingLatLng = getBuildingLatLng(goalDoc);
     const roadEndCoord = navGraph.nodes.get(route.destinationNodeId);
 
-    // 1. Solid teal line trimmed right at the road-end stop (no extra tail past the red marker)
+    // 1. Solid teal line trimmed right at the road-end stop (P12 for CSE & Auditorium)
     const routeCoords = trimCoordsAtStop(route.coords, roadEndCoord);
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
@@ -826,7 +828,7 @@ async function drawPathOnMap(startDoc, goalDoc, route) {
         }
     }
 
-    // 2. Solid teal line trimmed right at the road-end stop (no extra tail past the red marker)
+    // 2. Solid teal line trimmed right at the road-end stop (P12 for CSE & Auditorium)
     const routeCoords = trimCoordsAtStop(route.coords, roadEndCoord);
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
