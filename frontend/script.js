@@ -92,12 +92,18 @@ const FALLBACK_BUILDING_LOCATIONS = [
     { name: "CSE Department", type: "Department", building: "CSE Block", latitude: 12.963209, longitude: 77.506152, description: "Computer Science and Engineering Department" }
 ];
 
+const ROAD_END_NODE_OVERRIDES = {
+    "main gate": "P01",
+    "cse department": "P04",
+    "mechanical department": "P13"
+};
+
 const DEFAULT_CAMPUS_GRAPH = {
     nodes: [
         { id: "P01", lat: 12.9642879, lng: 77.5052401, isDestination: true, roadEnd: "Main Gate" },
         { id: "P02", lat: 12.9642866, lng: 77.5052441, isDestination: true, roadEnd: "Entrance Junction" },
         { id: "P03", lat: 12.9626242, lng: 77.5052079, isDestination: true, roadEnd: "South Exit Road" },
-        { id: "P04", lat: 12.9630176, lng: 77.5056686, isDestination: true, roadEnd: "Auditorium South Road" },
+        { id: "P04", lat: 12.9630176, lng: 77.5056686, isDestination: true, roadEnd: "CSE Turn Junction" },
         { id: "P05", lat: 12.9650172, lng: 77.5060169, isDestination: true, roadEnd: "Indoor Stadium Road" },
         { id: "P06", lat: 12.9633035, lng: 77.5055395, isDestination: true, roadEnd: "West Campus Road" },
         { id: "P07", lat: 12.9635067, lng: 77.5054201, isDestination: true, roadEnd: "West Campus Road" },
@@ -125,6 +131,10 @@ const DEFAULT_CAMPUS_GRAPH = {
                 [12.9641576, 77.5061236]
             ]
         },
+        { from: "P01", to: "P07", road: "West Campus Road", bidirectional: true, waypoints: [] },
+        { from: "P07", to: "P06", road: "West Campus Road", bidirectional: true, waypoints: [] },
+        { from: "P06", to: "P12", road: "Auditorium Front Road", bidirectional: true, waypoints: [] },
+        { from: "P12", to: "P04", road: "Auditorium South Road", bidirectional: true, waypoints: [] },
         { from: "P01", to: "P02", road: "Main Entrance Road", bidirectional: true, waypoints: [] },
         { from: "P02", to: "P16", road: "Entrance Junction", bidirectional: true, waypoints: [] },
         { from: "P16", to: "P10", road: "North Perimeter Road", bidirectional: true, waypoints: [] },
@@ -138,11 +148,7 @@ const DEFAULT_CAMPUS_GRAPH = {
         { from: "P18", to: "P15", road: "PVP Road South", bidirectional: true, waypoints: [] },
         { from: "P15", to: "P09", road: "Balachandra Layout Road", bidirectional: true, waypoints: [] },
         { from: "P09", to: "P04", road: "Auditorium South Road", bidirectional: true, waypoints: [] },
-        { from: "P04", to: "P03", road: "South Exit Road", bidirectional: true, waypoints: [] },
-        { from: "P04", to: "P12", road: "Auditorium Front Road", bidirectional: true, waypoints: [] },
-        { from: "P12", to: "P06", road: "Auditorium Front Road", bidirectional: true, waypoints: [] },
-        { from: "P06", to: "P07", road: "West Campus Road", bidirectional: true, waypoints: [] },
-        { from: "P07", to: "P02", road: "West Campus Road", bidirectional: true, waypoints: [] }
+        { from: "P04", to: "P03", road: "South Exit Road", bidirectional: true, waypoints: [] }
     ]
 };
 
@@ -157,9 +163,10 @@ let timetableData = null;
 let rawCampusGraph = DEFAULT_CAMPUS_GRAPH;
 let navGraph = null;
 let currentRouteLine = null;       // Solid teal polyline along campus road
-let startWalkLine = null;          // Dotted connector from start building to road start node
-let destinationWalkLine = null;    // Dotted connector from road-end node to destination building
+let startWalkLine = null;          // Curved dotted connector from start building to road start node
+let destinationWalkLine = null;    // Curved red dotted arc from road-end node to destination building
 let destinationPinMarker = null;   // Dropped pin placed at exact destination building
+let roadEndDotMarker = null;       // Marker where the solid road line stops
 let liveRouteLine = null;          // Red dashed connector from live GPS to active route
 let lastRouteSummaryHtml = "";
 let activeDestinationName = "";
@@ -190,27 +197,46 @@ function getBuildingLatLng(doc) {
     return [lat, lng];
 }
 
+function buildParabolicCurve(startLatLng, endLatLng, liftRatio = 0.28, segments = 24) {
+    const [lat1, lng1] = startLatLng;
+    const [lat2, lng2] = endLatLng;
+    const dLat = lat2 - lat1;
+    const dLng = lng2 - lng1;
+
+    let perpLat = -dLng;
+    let perpLng = dLat;
+    if (perpLat < 0) {
+        perpLat = -perpLat;
+        perpLng = -perpLng;
+    }
+
+    const ctrlLat = (lat1 + lat2) / 2 + perpLat * liftRatio;
+    const ctrlLng = (lng1 + lng2) / 2 + perpLng * liftRatio;
+
+    const points = [];
+    for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const inv = 1 - t;
+        const lat = inv * inv * lat1 + 2 * inv * t * ctrlLat + t * t * lat2;
+        const lng = inv * inv * lng1 + 2 * inv * t * ctrlLng + t * t * lng2;
+        points.push([lat, lng]);
+    }
+    return points;
+}
+
 function clearActiveRouteLayers() {
-    if (currentRouteLine) {
-        map.removeLayer(currentRouteLine);
-        currentRouteLine = null;
-    }
-    if (startWalkLine) {
-        map.removeLayer(startWalkLine);
-        startWalkLine = null;
-    }
-    if (destinationWalkLine) {
-        map.removeLayer(destinationWalkLine);
-        destinationWalkLine = null;
-    }
-    if (destinationPinMarker) {
-        map.removeLayer(destinationPinMarker);
-        destinationPinMarker = null;
-    }
+    [currentRouteLine, startWalkLine, destinationWalkLine, destinationPinMarker, roadEndDotMarker].forEach((layer) => {
+        if (layer && map.hasLayer(layer)) map.removeLayer(layer);
+    });
+    currentRouteLine = null;
+    startWalkLine = null;
+    destinationWalkLine = null;
+    destinationPinMarker = null;
+    roadEndDotMarker = null;
 }
 
 function placeDestinationDropPin(goalDoc, roadEndNodeId, roadEndLabel, walkMeters) {
-    if (destinationPinMarker) {
+    if (destinationPinMarker && map.hasLayer(destinationPinMarker)) {
         map.removeLayer(destinationPinMarker);
         destinationPinMarker = null;
     }
@@ -221,8 +247,8 @@ function placeDestinationDropPin(goalDoc, roadEndNodeId, roadEndLabel, walkMeter
     const subParts = [
         goalDoc.building ? `Building: ${escapeHTML(goalDoc.building)}` : "",
         goalDoc.description ? escapeHTML(goalDoc.description) : "",
-        roadEndNodeId ? `Road-End: ${escapeHTML(roadEndNodeId)}${roadEndLabel ? ` (${escapeHTML(roadEndLabel)})` : ""}` : "",
-        walkMeters > 0 ? `Walk from road-end: ${walkMeters} m` : ""
+        roadEndNodeId ? `Road-End Stop: ${escapeHTML(roadEndNodeId)}${roadEndLabel ? ` (${escapeHTML(roadEndLabel)})` : ""}` : "",
+        walkMeters > 0 ? `Curved walk from road-end: ${walkMeters} m` : ""
     ].filter(Boolean);
 
     destinationPinMarker.bindPopup(`
@@ -360,7 +386,7 @@ map.on("click", function(e) {
 
 L.tileLayer(
     "https://tile.openstreetmap.de/{z}/{x}/{y}.png",
-    { attribution: '&copy; OpenStreetMap contributors', maxZoom: 19 }
+    { attribution: "&copy; OpenStreetMap contributors", maxZoom: 19 }
 ).addTo(map);
 
 
@@ -423,6 +449,9 @@ async function loadLocations() {
 // =====================================
 
 function resolveGraphNodeIdForLocation(name, graph, api) {
+    const lower = String(name || "").trim().toLowerCase();
+    const overrideId = ROAD_END_NODE_OVERRIDES[lower];
+    if (overrideId && graph.nodes.has(overrideId)) return overrideId;
     const doc = getLocationDocByName(name);
     if (!doc) return null;
     if (doc.nodeId && graph.nodes.has(doc.nodeId)) return doc.nodeId;
@@ -430,7 +459,7 @@ function resolveGraphNodeIdForLocation(name, graph, api) {
 }
 
 // =====================================
-// 9. ROAD-END A* + DOTTED BUILDING APPROACH + DROP PIN
+// 9. ROAD-END A* + PARABOLIC RED DOTTED ARC + DROP PIN
 // =====================================
 
 function closestPointOnPolyline(userLatLng, routeLatLngs) {
@@ -512,7 +541,7 @@ function getLiveToDestinationInfo() {
         ? nearestOnRoute.distanceMeters
         : Math.round(map.distance(fromLatLng, targetLatLng));
 
-    const coordsToDraw = [fromLatLng, targetLatLng];
+    const coordsToDraw = buildParabolicCurve(fromLatLng, targetLatLng, 0.15);
     if (liveRouteLine) {
         liveRouteLine.setLatLngs(coordsToDraw);
         liveRouteLine.setStyle({
@@ -654,7 +683,7 @@ endLocation.addEventListener("change", function() {
 
 async function drawLiveStartPathOnMap(userCoords, startNodeId, goalDoc, route) {
     clearActiveRouteLayers();
-    if (liveRouteLine) {
+    if (liveRouteLine && map.hasLayer(liveRouteLine)) {
         map.removeLayer(liveRouteLine);
         liveRouteLine = null;
     }
@@ -663,7 +692,7 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalDoc, route) {
     const goalBuildingLatLng = getBuildingLatLng(goalDoc);
     const roadEndCoord = navGraph.nodes.get(route.destinationNodeId);
 
-    // 1. Solid teal line along the campus road network up to the nearest road-end node
+    // 1. Solid teal line along the campus road network up to the road-end stop
     const routeCoords = route.coords;
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
@@ -672,18 +701,28 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalDoc, route) {
         opacity: 0.95
     }).addTo(map);
 
-    // 2. Dotted line from road-end node to destination building + dropped destination pin
+    // 2. Parabolic red dotted arc from road-end stop to destination pin
     let endWalkMeters = 0;
     const boundsLayers = [currentRouteLine];
     if (goalBuildingLatLng && roadEndCoord) {
+        roadEndDotMarker = L.circleMarker(roadEndCoord, {
+            pane: "routePane",
+            radius: 6,
+            color: "#0F766E",
+            fillColor: "#ffffff",
+            fillOpacity: 1,
+            weight: 3
+        }).addTo(map);
+        boundsLayers.push(roadEndDotMarker);
+
         endWalkMeters = Math.round(map.distance(roadEndCoord, goalBuildingLatLng));
         if (endWalkMeters >= 2) {
-            destinationWalkLine = L.polyline([roadEndCoord, goalBuildingLatLng], {
+            destinationWalkLine = L.polyline(buildParabolicCurve(roadEndCoord, goalBuildingLatLng, 0.32), {
                 pane: "routePane",
-                color: "#0F766E",
-                weight: 4,
-                opacity: 0.95,
-                dashArray: "2, 8"
+                color: "#dc2626",
+                weight: 5,
+                opacity: 0.96,
+                dashArray: "2, 9"
             }).addTo(map);
             boundsLayers.push(destinationWalkLine);
         }
@@ -691,7 +730,7 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalDoc, route) {
         if (pin) boundsLayers.push(pin);
     }
 
-    // 3. Live GPS connector to nearest point on road route
+    // 3. Live GPS curved red dashed connector to nearest point on road route
     const userLatLng = [userCoords.lat, userCoords.lng];
     const nearestOnRoute = closestPointOnPolyline(userLatLng, routeCoords);
     const startCoord = navGraph.nodes.get(startNodeId);
@@ -703,7 +742,7 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalDoc, route) {
     const showRedLine = !showLiveToDestRoute || showLiveToDestRoute.checked;
 
     if (showRedLine) {
-        liveRouteLine = L.polyline([userLatLng, attachPoint], {
+        liveRouteLine = L.polyline(buildParabolicCurve(userLatLng, attachPoint, 0.15), {
             pane: "routePane",
             color: "#dc2626",
             weight: 4,
@@ -719,7 +758,7 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalDoc, route) {
 
     const stepsList = [...(route.steps || [])];
     if (endWalkMeters >= 2) {
-        stepsList.push(`Leave road at ${route.destinationNodeId} and follow dotted path ${endWalkMeters} m to ${goalName}`);
+        stepsList.push(`Stopped at ${route.destinationNodeId} and followed curved red dotted path ${endWalkMeters} m to ${goalName}`);
     }
     const stepsHtml = stepsList.map(s => `<li>${escapeHTML(s)}</li>`).join("");
     const hiddenNote = showRedLine
@@ -729,7 +768,7 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalDoc, route) {
     lastRouteSummaryHtml = `
         <h3 style="margin-top:0;">Route Found!</h3>
         <p><strong>Start:</strong> My Live Location ➔ nearest point on route (${connectorMeters} m)</p>
-        <p><strong>Road-End Stop:</strong> ${escapeHTML(route.destinationNodeId)}${route.destinationRoadEnd ? ` • ${escapeHTML(route.destinationRoadEnd)}` : ""} ➔ <strong>${escapeHTML(goalName)}</strong> (${endWalkMeters} m dotted approach)</p>
+        <p><strong>Road-End Stop:</strong> ${escapeHTML(route.destinationNodeId)}${route.destinationRoadEnd ? ` • ${escapeHTML(route.destinationRoadEnd)}` : ""} ➔ <strong>${escapeHTML(goalName)}</strong> (${endWalkMeters} m curved red dotted approach)</p>
         <p><strong>Path:</strong> ${route.path.map(escapeHTML).join(" ➔ ")} ➔ ${escapeHTML(goalName)}</p>
         <p><strong>Approximate Total Distance:</strong> ${totalMeters} meters</p>
         <p><strong>Estimated Walk Time:</strong> ${Math.max(1, Math.ceil(totalMeters / 80))} minutes</p>
@@ -751,14 +790,14 @@ async function drawPathOnMap(startDoc, goalDoc, route) {
 
     const boundsGroup = [];
 
-    // 1. Optional dotted entrance line if starting building is off the road node
+    // 1. Optional curved red dotted entrance line if starting building is off the road node
     let startWalkMeters = 0;
     if (startBuildingLatLng && roadStartCoord) {
         startWalkMeters = Math.round(map.distance(startBuildingLatLng, roadStartCoord));
         if (startWalkMeters >= 4) {
-            startWalkLine = L.polyline([startBuildingLatLng, roadStartCoord], {
+            startWalkLine = L.polyline(buildParabolicCurve(startBuildingLatLng, roadStartCoord, 0.2), {
                 pane: "routePane",
-                color: "#0F766E",
+                color: "#dc2626",
                 weight: 4,
                 opacity: 0.9,
                 dashArray: "2, 8"
@@ -767,7 +806,7 @@ async function drawPathOnMap(startDoc, goalDoc, route) {
         }
     }
 
-    // 2. Solid teal line along the campus road up to the nearest path node before destination building
+    // 2. Solid teal line along the campus road up to the road-end stop
     const routeCoords = route.coords;
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
@@ -777,17 +816,27 @@ async function drawPathOnMap(startDoc, goalDoc, route) {
     }).addTo(map);
     boundsGroup.push(currentRouteLine);
 
-    // 3. Dotted line where road ends & building starts + dropped destination pin
+    // 3. Parabolic red dotted arc where road ends & building starts + dropped destination pin
     let endWalkMeters = 0;
     if (goalBuildingLatLng && roadEndCoord) {
+        roadEndDotMarker = L.circleMarker(roadEndCoord, {
+            pane: "routePane",
+            radius: 6,
+            color: "#0F766E",
+            fillColor: "#ffffff",
+            fillOpacity: 1,
+            weight: 3
+        }).addTo(map);
+        boundsGroup.push(roadEndDotMarker);
+
         endWalkMeters = Math.round(map.distance(roadEndCoord, goalBuildingLatLng));
         if (endWalkMeters >= 2) {
-            destinationWalkLine = L.polyline([roadEndCoord, goalBuildingLatLng], {
+            destinationWalkLine = L.polyline(buildParabolicCurve(roadEndCoord, goalBuildingLatLng, 0.32), {
                 pane: "routePane",
-                color: "#0F766E",
-                weight: 4,
-                opacity: 0.95,
-                dashArray: "2, 8"
+                color: "#dc2626",
+                weight: 5,
+                opacity: 0.96,
+                dashArray: "2, 9"
             }).addTo(map);
             boundsGroup.push(destinationWalkLine);
         }
@@ -810,15 +859,15 @@ async function drawPathOnMap(startDoc, goalDoc, route) {
     }
     stepsList.push(...(route.steps || []));
     if (endWalkMeters >= 2) {
-        stepsList.push(`Road ends at ${route.destinationNodeId} — follow dotted path ${endWalkMeters} m to ${goalName}`);
+        stepsList.push(`Stopped at ${route.destinationNodeId} and followed curved red dotted path ${endWalkMeters} m to ${goalName}`);
     }
 
     const stepsHtml = stepsList.map(s => `<li>${escapeHTML(s)}</li>`).join("");
     lastRouteSummaryHtml = `
         <h3 style="margin-top:0;">Route Found!</h3>
-        <p><strong>${escapeHTML(startName)} ➔ ${escapeHTML(goalName)}</strong> (Road-end: ${escapeHTML(route.destinationNodeId)}${route.destinationRoadEnd ? ` • ${escapeHTML(route.destinationRoadEnd)}` : ""})</p>
+        <p><strong>${escapeHTML(startName)} ➔ ${escapeHTML(goalName)}</strong> (Road stop: ${escapeHTML(route.destinationNodeId)}${route.destinationRoadEnd ? ` • ${escapeHTML(route.destinationRoadEnd)}` : ""})</p>
         <p><strong>Path:</strong> ${route.path.map(escapeHTML).join(" ➔ ")} ➔ ${escapeHTML(goalName)}</p>
-        <p><strong>Approximate Distance:</strong> ${totalMeters} meters (Road: ${route.totalMeters} m${endWalkMeters >= 2 ? `, Building approach: ${endWalkMeters} m` : ""})</p>
+        <p><strong>Approximate Distance:</strong> ${totalMeters} meters (Road: ${route.totalMeters} m${endWalkMeters >= 2 ? `, Red curved approach: ${endWalkMeters} m` : ""})</p>
         <p><strong>Estimated Walk Time:</strong> ${Math.max(1, Math.ceil(totalMeters / 80))} minutes</p>
         ${stepsHtml ? `<ol style="margin:6px 0 0; padding-left:1.2rem;">${stepsHtml}</ol>` : ""}
     `;
