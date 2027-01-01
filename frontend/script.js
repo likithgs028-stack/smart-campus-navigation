@@ -98,11 +98,13 @@ const BUILDING_COORD_OVERRIDES = {
     "college canteen": [12.964419, 77.505241]
 };
 
-// Road-end stop nodes
+// Road-end stop nodes (Ambedkar Park uses P04 so it stays on the road and avoids P12)
 const ROAD_END_NODE_OVERRIDES = {
     "main gate": "P01",
     "college canteen": "P16",
     "central library": "P10",
+    "ambedkar park": "P04",
+    "ambedkar statue": "P04",
     "dr ait auditorium": "P12",
     "cse department": "P12",
     "ise department": "P12",
@@ -144,6 +146,7 @@ const DEFAULT_CAMPUS_GRAPH = {
         },
         { from: "P01", to: "P07", road: "West Campus Road", bidirectional: true, waypoints: [] },
         { from: "P07", to: "P06", road: "West Campus Road", bidirectional: true, waypoints: [] },
+        { from: "P06", to: "P04", road: "West Campus Road to South Road", bidirectional: true, waypoints: [] },
         { from: "P06", to: "P12", road: "Auditorium Front Road", bidirectional: true, waypoints: [] },
         { from: "P12", to: "P04", road: "Auditorium South Road", bidirectional: true, waypoints: [] },
         { from: "P01", to: "P02", road: "Main Entrance Road", bidirectional: true, waypoints: [] },
@@ -496,6 +499,25 @@ function resolveGraphNodeIdForLocation(name, graph, api) {
     return api.resolveDestinationNode(graph, coords ? { latitude: coords[0], longitude: coords[1] } : doc);
 }
 
+function findRouteAvoidingNode(graph, api, startId, goalId, blockedNodeId) {
+    if (!blockedNodeId || startId === blockedNodeId || goalId === blockedNodeId) {
+        return api.findShortestRoute(graph, startId, goalId);
+    }
+    const filteredGraph = {
+        nodes: graph.nodes,
+        meta: graph.meta,
+        adj: new Map()
+    };
+    for (const [nodeId, edges] of graph.adj.entries()) {
+        if (nodeId === blockedNodeId) {
+            filteredGraph.adj.set(nodeId, []);
+        } else {
+            filteredGraph.adj.set(nodeId, edges.filter(e => e.to !== blockedNodeId));
+        }
+    }
+    return api.findShortestRoute(filteredGraph, startId, goalId) || api.findShortestRoute(graph, startId, goalId);
+}
+
 // =====================================
 // 9. ROAD-END A* + PARABOLIC RED DOTTED ARC + DROP PIN
 // =====================================
@@ -658,6 +680,8 @@ navigateButton.addEventListener("click", async function() {
         return;
     }
 
+    const blockedNodeId = String(goal).trim().toLowerCase() === "ambedkar park" ? "P12" : null;
+
     if (start === LIVE_LOCATION_VALUE) {
         if (!latestUserCoords) {
             result.innerHTML = "<p>Tap 'Show My Live Location' first so your GPS coordinates are available.</p>";
@@ -668,7 +692,7 @@ navigateButton.addEventListener("click", async function() {
             latitude: latestUserCoords.lat,
             longitude: latestUserCoords.lng
         });
-        const route = api.findShortestRoute(graph, startNodeId, goalNodeId);
+        const route = findRouteAvoidingNode(graph, api, startNodeId, goalNodeId, blockedNodeId);
         if (!route) {
             result.innerHTML = "<p>No walkable route found from your live location to this destination.</p>";
             return;
@@ -690,7 +714,7 @@ navigateButton.addEventListener("click", async function() {
 
     const startDoc = getLocationDocByName(start);
     const startNodeId = resolveGraphNodeIdForLocation(start, graph, api);
-    const route = api.findShortestRoute(graph, startNodeId, goalNodeId);
+    const route = findRouteAvoidingNode(graph, api, startNodeId, goalNodeId, blockedNodeId);
     if (!route) {
         result.innerHTML = "<p>No walkable route found between these locations.</p>";
         return;
@@ -728,7 +752,7 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalDoc, route) {
     const goalBuildingLatLng = getBuildingLatLng(goalDoc);
     const roadEndCoord = navGraph.nodes.get(route.destinationNodeId);
 
-    // 1. Solid teal line trimmed right at the road-end stop (P10 for Central Library)
+    // 1. Solid teal line trimmed right at the road-end stop
     const routeCoords = trimCoordsAtStop(route.coords, roadEndCoord);
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
@@ -842,7 +866,7 @@ async function drawPathOnMap(startDoc, goalDoc, route) {
         }
     }
 
-    // 2. Solid teal line trimmed right at the road-end stop (P10 for Central Library)
+    // 2. Solid teal line trimmed right at the road-end stop
     const routeCoords = trimCoordsAtStop(route.coords, roadEndCoord);
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
