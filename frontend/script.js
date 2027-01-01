@@ -73,10 +73,24 @@ document.querySelectorAll('#availability-section-view input[type="text"]').forEa
 
 
 // =====================================
-// 2. CAMPUS LOCATIONS (NO EXTRA PINS ON MAP)
+// 2. CAMPUS LOCATIONS (FROM smart_campus.locations.json)
 // =====================================
 
-const campusLocations = [];
+const FALLBACK_BUILDING_LOCATIONS = [
+    { name: "College Canteen", type: "Canteen", building: "Canteen Building", latitude: 12.9652, longitude: 77.507, description: "College food and refreshment area" },
+    { name: "Ambedkar Park", type: "Park", building: "Campus Park", latitude: 12.963021, longitude: 77.50535, description: "Dr. B R Ambedkar Park" },
+    { name: "Central Library", type: "Library", building: "Library Building", latitude: 12.965, longitude: 77.5068, description: "Central library of the college" },
+    { name: "Dr AIT Auditorium", type: "Auditorium", building: "Auditorium", latitude: 12.963446, longitude: 77.505928, description: "College auditorium" },
+    { name: "Student Parking", type: "Parking", building: "Parking Area", latitude: 12.964157, longitude: 77.505232, description: "Student parking area" },
+    { name: "Mechanical Department", type: "Department", building: "Mechanical Block", latitude: 12.964046, longitude: 77.506642, description: "Mechanical Engineering Department" },
+    { name: "College Ground", type: "Sports Ground", building: "College Ground", latitude: 12.965528, longitude: 77.506354, description: "College sports ground" },
+    { name: "ISE Department", type: "Department", building: "ISE Block", latitude: 12.963763, longitude: 77.506467, description: "Information Science and Engineering Department" },
+    { name: "Ambedkar Statue", type: "Landmark", building: "Campus", latitude: 12.963156, longitude: 77.505421, description: "Dr. B R Ambedkar Statue" },
+    { name: "Boys Hostel", type: "Hostel", building: "Boys Hostel", latitude: 12.966004, longitude: 77.505694, description: "Boys hostel" },
+    { name: "Main Gate", type: "Entrance", building: "College Entrance", latitude: 12.96431, longitude: 77.505188, description: "Campus entrance" },
+    { name: "Indoor Stadium", type: "Sports Facility", building: "Indoor Stadium", latitude: 12.964938, longitude: 77.506016, description: "Indoor sports facility" },
+    { name: "CSE Department", type: "Department", building: "CSE Block", latitude: 12.963209, longitude: 77.506152, description: "Computer Science and Engineering Department" }
+];
 
 const DEFAULT_CAMPUS_GRAPH = {
     nodes: [
@@ -92,7 +106,7 @@ const DEFAULT_CAMPUS_GRAPH = {
         { id: "P10", lat: 12.9645921, lng: 77.5054094, isDestination: true, roadEnd: "North Perimeter Road" },
         { id: "P11", lat: 12.9652894, lng: 77.5055486, isDestination: true, roadEnd: "North Perimeter Road" },
         { id: "P12", lat: 12.9633218, lng: 77.5056133, isDestination: true, roadEnd: "Auditorium Front Road" },
-        { id: "P13", lat: 12.9641749, lng: 77.5062241, isDestination: true, roadEnd: "Mechanical Department" },
+        { id: "P13", lat: 12.9641749, lng: 77.5062241, isDestination: true, roadEnd: "Mechanical Department Road-End" },
         { id: "P14", lat: 12.9642399, lng: 77.5059355, isDestination: true, roadEnd: "Girls Hostel Road" },
         { id: "P15", lat: 12.9638759, lng: 77.5069949, isDestination: true, roadEnd: "PVP Road South" },
         { id: "P16", lat: 12.9643830, lng: 77.5053689, isDestination: true, roadEnd: "Entrance Junction" },
@@ -133,18 +147,20 @@ const DEFAULT_CAMPUS_GRAPH = {
 };
 
 // =====================================
-// 3. DATABASE DATA
+// 3. DATABASE DATA & ROUTE LAYERS
 // =====================================
 
-let databaseLocations = [];
+let databaseLocations = [...FALLBACK_BUILDING_LOCATIONS];
 let allRooms = [];
 let timetableData = null;
 
-const locationMarkers = new Map();
 let rawCampusGraph = DEFAULT_CAMPUS_GRAPH;
 let navGraph = null;
-let currentRouteLine = null;
-let liveRouteLine = null;
+let currentRouteLine = null;       // Solid teal polyline along campus road
+let startWalkLine = null;          // Dotted connector from start building to road start node
+let destinationWalkLine = null;    // Dotted connector from road-end node to destination building
+let destinationPinMarker = null;   // Dropped pin placed at exact destination building
+let liveRouteLine = null;          // Red dashed connector from live GPS to active route
 let lastRouteSummaryHtml = "";
 let activeDestinationName = "";
 let latestUserCoords = null;
@@ -158,26 +174,78 @@ function ensureNavGraph() {
 }
 
 function getLocationDocByName(name) {
-    const target = String(name || "").toLowerCase();
-    return databaseLocations.find(loc => String(loc.name || "").toLowerCase() === target) || null;
+    const target = String(name || "").trim().toLowerCase();
+    return (
+        databaseLocations.find(loc => String(loc.name || "").trim().toLowerCase() === target) ||
+        FALLBACK_BUILDING_LOCATIONS.find(loc => String(loc.name || "").trim().toLowerCase() === target) ||
+        null
+    );
+}
+
+function getBuildingLatLng(doc) {
+    if (!doc) return null;
+    const lat = Number(doc.latitude ?? doc.lat);
+    const lng = Number(doc.longitude ?? doc.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    return [lat, lng];
+}
+
+function clearActiveRouteLayers() {
+    if (currentRouteLine) {
+        map.removeLayer(currentRouteLine);
+        currentRouteLine = null;
+    }
+    if (startWalkLine) {
+        map.removeLayer(startWalkLine);
+        startWalkLine = null;
+    }
+    if (destinationWalkLine) {
+        map.removeLayer(destinationWalkLine);
+        destinationWalkLine = null;
+    }
+    if (destinationPinMarker) {
+        map.removeLayer(destinationPinMarker);
+        destinationPinMarker = null;
+    }
+}
+
+function placeDestinationDropPin(goalDoc, roadEndNodeId, roadEndLabel, walkMeters) {
+    if (destinationPinMarker) {
+        map.removeLayer(destinationPinMarker);
+        destinationPinMarker = null;
+    }
+    const buildingLatLng = getBuildingLatLng(goalDoc);
+    if (!buildingLatLng) return null;
+
+    destinationPinMarker = L.marker(buildingLatLng).addTo(map);
+    const subParts = [
+        goalDoc.building ? `Building: ${escapeHTML(goalDoc.building)}` : "",
+        goalDoc.description ? escapeHTML(goalDoc.description) : "",
+        roadEndNodeId ? `Road-End: ${escapeHTML(roadEndNodeId)}${roadEndLabel ? ` (${escapeHTML(roadEndLabel)})` : ""}` : "",
+        walkMeters > 0 ? `Walk from road-end: ${walkMeters} m` : ""
+    ].filter(Boolean);
+
+    destinationPinMarker.bindPopup(`
+        <b>📍 ${escapeHTML(goalDoc.name)}</b>
+        ${subParts.length ? `<br>${subParts.join("<br>")}` : ""}
+    `).openPopup();
+
+    return destinationPinMarker;
 }
 
 function getRoadEndCoordForLocation(name) {
     const graph = ensureNavGraph();
-    const doc = getLocationDocByName(name) || findMapLocation(name);
+    const doc = getLocationDocByName(name);
     const api = window.CampusNavModule;
-    if (graph && api) {
+    if (graph && api && doc) {
         const nodeId = resolveGraphNodeIdForLocation(name, graph, api);
         if (nodeId && graph.nodes.has(nodeId)) {
             const [lat, lng] = graph.nodes.get(nodeId);
             return { nodeId, lat, lng, roadEnd: graph.meta?.get(nodeId)?.roadEnd || "" };
         }
     }
-    if (doc) {
-        const fallback = findMapLocation(name);
-        return fallback ? { nodeId: null, lat: fallback.lat, lng: fallback.lng, roadEnd: "" } : null;
-    }
-    return null;
+    const bCoords = getBuildingLatLng(doc);
+    return bCoords ? { nodeId: null, lat: bCoords[0], lng: bCoords[1], roadEnd: "" } : null;
 }
 
 // =====================================
@@ -297,7 +365,7 @@ L.tileLayer(
 
 
 // =====================================
-// 6. COLLEGE MARKER (ONLY PIN ON MAP)
+// 6. COLLEGE MARKER (DEFAULT PIN ON MAP)
 // =====================================
 
 const campusMarker = L.marker([12.9646, 77.50659]).addTo(map);
@@ -308,6 +376,30 @@ campusMarker.bindPopup("<b>Dr. Ambedkar Institute of Technology</b>");
 // 7. LOAD LOCATIONS FROM MONGODB
 // =====================================
 
+function populateLocationDropdowns(locationsList) {
+    startLocation.innerHTML = '<option value="">Select starting location</option>';
+    endLocation.innerHTML = '<option value="">Select destination</option>';
+
+    const liveOption = document.createElement("option");
+    liveOption.value = LIVE_LOCATION_VALUE;
+    liveOption.textContent = "📍 My Live Location";
+    startLocation.appendChild(liveOption);
+
+    locationsList.forEach(function(location) {
+        const startOption = document.createElement("option");
+        startOption.value = location.name;
+        startOption.textContent = location.name;
+        startLocation.appendChild(startOption);
+
+        const endOption = document.createElement("option");
+        endOption.value = location.name;
+        endOption.textContent = location.name;
+        endLocation.appendChild(endOption);
+    });
+}
+
+populateLocationDropdowns(databaseLocations);
+
 async function loadLocations() {
     try {
         const response = await fetch(`${API_BASE}/locations`);
@@ -315,69 +407,30 @@ async function loadLocations() {
         const responseData = await response.json();
         if (responseData.status !== "success") throw new Error("Locations API error");
 
-        databaseLocations = Array.isArray(responseData.data) ? responseData.data : [];
-
-        startLocation.innerHTML = '<option value="">Select starting location</option>';
-        endLocation.innerHTML = '<option value="">Select destination</option>';
-
-        const liveOption = document.createElement("option");
-        liveOption.value = LIVE_LOCATION_VALUE;
-        liveOption.textContent = "📍 My Live Location";
-        startLocation.appendChild(liveOption);
-
-        databaseLocations.forEach(function(location) {
-            const startOption = document.createElement("option");
-            startOption.value = location.name;
-            startOption.textContent = location.name;
-            startLocation.appendChild(startOption);
-
-            const endOption = document.createElement("option");
-            endOption.value = location.name;
-            endOption.textContent = location.name;
-            endLocation.appendChild(endOption);
-        });
+        const incoming = Array.isArray(responseData.data) ? responseData.data : [];
+        if (incoming.length > 0) {
+            databaseLocations = incoming;
+            populateLocationDropdowns(databaseLocations);
+        }
     } catch (error) {
         console.error("Location loading error:", error);
-        result.textContent = "Unable to load database locations.";
     }
 }
 
 
 // =====================================
-// 8. LOCATION NAME TO GRAPH NODE
+// 8. BUILDING TO NEAREST ROAD-END NODE RESOLUTION
 // =====================================
 
-const LOCATION_NODE_MAP = {
-    "main gate": "P01",
-    "college canteen": "P02",
-    "student parking": "P02",
-    "central library": "P10",
-    "indoor stadium": "P05",
-    "college ground": "P08",
-    "boys hostel": "P17",
-    "mechanical department": "P13",
-    "ise department": "P15",
-    "cse department": "P09",
-    "dr ait auditorium": "P12",
-    "ambedkar park": "P06",
-    "ambedkar statue": "P03"
-};
-
-function findMapLocation(databaseName) {
-    const name = String(databaseName || "").toLowerCase();
-    return campusLocations.find(location => location.name.toLowerCase() === name);
-}
-
 function resolveGraphNodeIdForLocation(name, graph, api) {
-    const lower = String(name || "").trim().toLowerCase();
-    const mapped = LOCATION_NODE_MAP[lower];
-    if (mapped && graph.nodes.has(mapped)) return mapped;
-    const doc = getLocationDocByName(name) || findMapLocation(name);
+    const doc = getLocationDocByName(name);
+    if (!doc) return null;
+    if (doc.nodeId && graph.nodes.has(doc.nodeId)) return doc.nodeId;
     return api.resolveDestinationNode(graph, doc);
 }
 
 // =====================================
-// 9. ROAD-END A* + GRAPH WAYPOINT ROUTING
+// 9. ROAD-END A* + DOTTED BUILDING APPROACH + DROP PIN
 // =====================================
 
 function closestPointOnPolyline(userLatLng, routeLatLngs) {
@@ -527,13 +580,14 @@ navigateButton.addEventListener("click", async function() {
     const graph = ensureNavGraph();
     const api = window.CampusNavModule;
     if (!graph || !api || graph.nodes.size === 0) {
-        result.innerHTML = "<p>Campus routes are currently cleared. Add new coordinates and edges first.</p>";
+        result.innerHTML = "<p>Campus road graph is still loading. Try again in a moment.</p>";
         return;
     }
 
+    const goalDoc = getLocationDocByName(goal);
     const goalNodeId = resolveGraphNodeIdForLocation(goal, graph, api);
-    if (!goalNodeId) {
-        result.innerHTML = "<p>Could not map destination to a road-end node.</p>";
+    if (!goalDoc || !goalNodeId) {
+        result.innerHTML = "<p>Could not map destination building to its nearest campus path.</p>";
         return;
     }
 
@@ -554,21 +608,20 @@ navigateButton.addEventListener("click", async function() {
         }
 
         activeDestinationName = goal;
-        await drawLiveStartPathOnMap(latestUserCoords, startNodeId, goal, route);
+        await drawLiveStartPathOnMap(latestUserCoords, startNodeId, goalDoc, route);
         return;
     }
 
     if (start === goal) {
-        if (currentRouteLine) {
-            map.removeLayer(currentRouteLine);
-            currentRouteLine = null;
-        }
+        clearActiveRouteLayers();
         activeDestinationName = goal;
-        lastRouteSummaryHtml = `<p>You are already at your destination (${escapeHTML(goalNodeId)})!</p>`;
+        placeDestinationDropPin(goalDoc, goalNodeId, graph.meta?.get(goalNodeId)?.roadEnd || "", 0);
+        lastRouteSummaryHtml = `<p>You are already at <strong>${escapeHTML(goal)}</strong> (nearest path: ${escapeHTML(goalNodeId)})!</p>`;
         renderRouteDetails();
         return;
     }
 
+    const startDoc = getLocationDocByName(start);
     const startNodeId = resolveGraphNodeIdForLocation(start, graph, api);
     const route = api.findShortestRoute(graph, startNodeId, goalNodeId);
     if (!route) {
@@ -577,7 +630,7 @@ navigateButton.addEventListener("click", async function() {
     }
 
     activeDestinationName = goal;
-    await drawPathOnMap(start, goal, route);
+    await drawPathOnMap(startDoc, goalDoc, route);
 });
 
 if (showLiveToDestRoute) {
@@ -599,16 +652,18 @@ endLocation.addEventListener("change", function() {
     }
 });
 
-async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) {
-    if (currentRouteLine) {
-        map.removeLayer(currentRouteLine);
-        currentRouteLine = null;
-    }
+async function drawLiveStartPathOnMap(userCoords, startNodeId, goalDoc, route) {
+    clearActiveRouteLayers();
     if (liveRouteLine) {
         map.removeLayer(liveRouteLine);
         liveRouteLine = null;
     }
 
+    const goalName = goalDoc.name;
+    const goalBuildingLatLng = getBuildingLatLng(goalDoc);
+    const roadEndCoord = navGraph.nodes.get(route.destinationNodeId);
+
+    // 1. Solid teal line along the campus road network up to the nearest road-end node
     const routeCoords = route.coords;
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
@@ -617,6 +672,26 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) 
         opacity: 0.95
     }).addTo(map);
 
+    // 2. Dotted line from road-end node to destination building + dropped destination pin
+    let endWalkMeters = 0;
+    const boundsLayers = [currentRouteLine];
+    if (goalBuildingLatLng && roadEndCoord) {
+        endWalkMeters = Math.round(map.distance(roadEndCoord, goalBuildingLatLng));
+        if (endWalkMeters >= 2) {
+            destinationWalkLine = L.polyline([roadEndCoord, goalBuildingLatLng], {
+                pane: "routePane",
+                color: "#0F766E",
+                weight: 4,
+                opacity: 0.95,
+                dashArray: "2, 8"
+            }).addTo(map);
+            boundsLayers.push(destinationWalkLine);
+        }
+        const pin = placeDestinationDropPin(goalDoc, route.destinationNodeId, route.destinationRoadEnd, endWalkMeters);
+        if (pin) boundsLayers.push(pin);
+    }
+
+    // 3. Live GPS connector to nearest point on road route
     const userLatLng = [userCoords.lat, userCoords.lng];
     const nearestOnRoute = closestPointOnPolyline(userLatLng, routeCoords);
     const startCoord = navGraph.nodes.get(startNodeId);
@@ -624,10 +699,9 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) 
     const connectorMeters = nearestOnRoute
         ? nearestOnRoute.distanceMeters
         : Math.round(map.distance(userLatLng, startCoord));
-    const totalMeters = connectorMeters + route.totalMeters;
+    const totalMeters = connectorMeters + route.totalMeters + endWalkMeters;
     const showRedLine = !showLiveToDestRoute || showLiveToDestRoute.checked;
 
-    const boundsLayers = [currentRouteLine];
     if (showRedLine) {
         liveRouteLine = L.polyline([userLatLng, attachPoint], {
             pane: "routePane",
@@ -643,15 +717,20 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) 
     const group = L.featureGroup(boundsLayers);
     map.fitBounds(group.getBounds(), { padding: [35, 35], maxZoom: 18 });
 
-    const stepsHtml = (route.steps || []).map(s => `<li>${escapeHTML(s)}</li>`).join("");
+    const stepsList = [...(route.steps || [])];
+    if (endWalkMeters >= 2) {
+        stepsList.push(`Leave road at ${route.destinationNodeId} and follow dotted path ${endWalkMeters} m to ${goalName}`);
+    }
+    const stepsHtml = stepsList.map(s => `<li>${escapeHTML(s)}</li>`).join("");
     const hiddenNote = showRedLine
         ? ""
         : `<p style="margin-bottom:0;"><strong>Live Location ➔ ${escapeHTML(goalName)}:</strong> Hidden (toggle unchecked)</p>`;
+
     lastRouteSummaryHtml = `
         <h3 style="margin-top:0;">Route Found!</h3>
         <p><strong>Start:</strong> My Live Location ➔ nearest point on route (${connectorMeters} m)</p>
-        <p><strong>Destination Road-End:</strong> ${escapeHTML(goalName)} (${escapeHTML(route.destinationNodeId)}${route.destinationRoadEnd ? ` • ${escapeHTML(route.destinationRoadEnd)}` : ""})</p>
-        <p><strong>Path:</strong> ${route.path.map(escapeHTML).join(" ➔ ")}</p>
+        <p><strong>Road-End Stop:</strong> ${escapeHTML(route.destinationNodeId)}${route.destinationRoadEnd ? ` • ${escapeHTML(route.destinationRoadEnd)}` : ""} ➔ <strong>${escapeHTML(goalName)}</strong> (${endWalkMeters} m dotted approach)</p>
+        <p><strong>Path:</strong> ${route.path.map(escapeHTML).join(" ➔ ")} ➔ ${escapeHTML(goalName)}</p>
         <p><strong>Approximate Total Distance:</strong> ${totalMeters} meters</p>
         <p><strong>Estimated Walk Time:</strong> ${Math.max(1, Math.ceil(totalMeters / 80))} minutes</p>
         ${stepsHtml ? `<ol style="margin:6px 0 0; padding-left:1.2rem;">${stepsHtml}</ol>` : ""}
@@ -660,9 +739,35 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalName, route) 
     result.innerHTML = lastRouteSummaryHtml + hiddenNote;
 }
 
-async function drawPathOnMap(startName, goalName, route) {
-    if (currentRouteLine) map.removeLayer(currentRouteLine);
+async function drawPathOnMap(startDoc, goalDoc, route) {
+    clearActiveRouteLayers();
 
+    const startName = startDoc.name;
+    const goalName = goalDoc.name;
+    const startBuildingLatLng = getBuildingLatLng(startDoc);
+    const goalBuildingLatLng = getBuildingLatLng(goalDoc);
+    const roadStartCoord = navGraph.nodes.get(route.path[0]);
+    const roadEndCoord = navGraph.nodes.get(route.destinationNodeId);
+
+    const boundsGroup = [];
+
+    // 1. Optional dotted entrance line if starting building is off the road node
+    let startWalkMeters = 0;
+    if (startBuildingLatLng && roadStartCoord) {
+        startWalkMeters = Math.round(map.distance(startBuildingLatLng, roadStartCoord));
+        if (startWalkMeters >= 4) {
+            startWalkLine = L.polyline([startBuildingLatLng, roadStartCoord], {
+                pane: "routePane",
+                color: "#0F766E",
+                weight: 4,
+                opacity: 0.9,
+                dashArray: "2, 8"
+            }).addTo(map);
+            boundsGroup.push(startWalkLine);
+        }
+    }
+
+    // 2. Solid teal line along the campus road up to the nearest path node before destination building
     const routeCoords = route.coords;
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
@@ -670,22 +775,51 @@ async function drawPathOnMap(startName, goalName, route) {
         weight: 6,
         opacity: 0.95
     }).addTo(map);
+    boundsGroup.push(currentRouteLine);
+
+    // 3. Dotted line where road ends & building starts + dropped destination pin
+    let endWalkMeters = 0;
+    if (goalBuildingLatLng && roadEndCoord) {
+        endWalkMeters = Math.round(map.distance(roadEndCoord, goalBuildingLatLng));
+        if (endWalkMeters >= 2) {
+            destinationWalkLine = L.polyline([roadEndCoord, goalBuildingLatLng], {
+                pane: "routePane",
+                color: "#0F766E",
+                weight: 4,
+                opacity: 0.95,
+                dashArray: "2, 8"
+            }).addTo(map);
+            boundsGroup.push(destinationWalkLine);
+        }
+        const pin = placeDestinationDropPin(goalDoc, route.destinationNodeId, route.destinationRoadEnd, endWalkMeters);
+        if (pin) boundsGroup.push(pin);
+    }
 
     getLiveToDestinationInfo();
-    const boundsGroup = [currentRouteLine];
     if (liveRouteLine && (!showLiveToDestRoute || showLiveToDestRoute.checked)) {
         boundsGroup.push(liveRouteLine);
     }
-    const group = L.featureGroup(boundsGroup);
-    map.fitBounds(group.getBounds(), { padding: [30, 30] });
 
-    const stepsHtml = (route.steps || []).map(s => `<li>${escapeHTML(s)}</li>`).join("");
+    const group = L.featureGroup(boundsGroup);
+    map.fitBounds(group.getBounds(), { padding: [36, 36], maxZoom: 18 });
+
+    const totalMeters = startWalkMeters + route.totalMeters + endWalkMeters;
+    const stepsList = [];
+    if (startWalkMeters >= 4) {
+        stepsList.push(`Walk ${startWalkMeters} m from ${startName} to campus path (${route.path[0]})`);
+    }
+    stepsList.push(...(route.steps || []));
+    if (endWalkMeters >= 2) {
+        stepsList.push(`Road ends at ${route.destinationNodeId} — follow dotted path ${endWalkMeters} m to ${goalName}`);
+    }
+
+    const stepsHtml = stepsList.map(s => `<li>${escapeHTML(s)}</li>`).join("");
     lastRouteSummaryHtml = `
         <h3 style="margin-top:0;">Route Found!</h3>
-        <p><strong>${escapeHTML(startName)} ➔ ${escapeHTML(goalName)}</strong> (End node: ${escapeHTML(route.destinationNodeId)}${route.destinationRoadEnd ? ` • ${escapeHTML(route.destinationRoadEnd)}` : ""})</p>
-        <p><strong>Path:</strong> ${route.path.map(escapeHTML).join(" ➔ ")}</p>
-        <p><strong>Approximate Distance:</strong> ${route.totalMeters} meters</p>
-        <p><strong>Estimated Walk Time:</strong> ${Math.ceil(route.totalMeters / 80)} minutes</p>
+        <p><strong>${escapeHTML(startName)} ➔ ${escapeHTML(goalName)}</strong> (Road-end: ${escapeHTML(route.destinationNodeId)}${route.destinationRoadEnd ? ` • ${escapeHTML(route.destinationRoadEnd)}` : ""})</p>
+        <p><strong>Path:</strong> ${route.path.map(escapeHTML).join(" ➔ ")} ➔ ${escapeHTML(goalName)}</p>
+        <p><strong>Approximate Distance:</strong> ${totalMeters} meters (Road: ${route.totalMeters} m${endWalkMeters >= 2 ? `, Building approach: ${endWalkMeters} m` : ""})</p>
+        <p><strong>Estimated Walk Time:</strong> ${Math.max(1, Math.ceil(totalMeters / 80))} minutes</p>
         ${stepsHtml ? `<ol style="margin:6px 0 0; padding-left:1.2rem;">${stepsHtml}</ol>` : ""}
     `;
 
