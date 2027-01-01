@@ -98,7 +98,7 @@ const BUILDING_COORD_OVERRIDES = {
     "college canteen": [12.964419, 77.505241]
 };
 
-// Road-end stop nodes (Ambedkar Park & Statue use P04 and bypass P12)
+// Road-end stop nodes
 const ROAD_END_NODE_OVERRIDES = {
     "main gate": "P01",
     "college canteen": "P16",
@@ -110,6 +110,12 @@ const ROAD_END_NODE_OVERRIDES = {
     "ise department": "P12",
     "mechanical department": "P13"
 };
+
+const MAIN_TO_MECH_WAYPOINTS = [
+    [12.9642830, 77.5053293],
+    [12.9642213, 77.5056263],
+    [12.9641576, 77.5061236]
+];
 
 const DEFAULT_CAMPUS_GRAPH = {
     nodes: [
@@ -138,11 +144,7 @@ const DEFAULT_CAMPUS_GRAPH = {
             to: "P13",
             road: "Main Gate to Mechanical Department Road",
             bidirectional: true,
-            waypoints: [
-                [12.9642830, 77.5053293],
-                [12.9642213, 77.5056263],
-                [12.9641576, 77.5061236]
-            ]
+            waypoints: MAIN_TO_MECH_WAYPOINTS
         },
         { from: "P01", to: "P07", road: "West Campus Road", bidirectional: true, waypoints: [] },
         { from: "P07", to: "P06", road: "West Campus Road", bidirectional: true, waypoints: [] },
@@ -188,8 +190,28 @@ let latestUserCoords = null;
 
 function ensureRequiredGraphEdges(graphPayload) {
     if (!graphPayload || !Array.isArray(graphPayload.nodes)) return graphPayload;
-    const nodeIds = new Set(graphPayload.nodes.map(n => n.id));
-    const edges = Array.isArray(graphPayload.edges) ? [...graphPayload.edges] : [];
+    const nodes = graphPayload.nodes.map(n => {
+        if (n.id === "P01") {
+            return { ...n, lat: 12.9642879, lng: 77.5052401 };
+        }
+        return n;
+    });
+    const nodeIds = new Set(nodes.map(n => n.id));
+    let edges = Array.isArray(graphPayload.edges) ? [...graphPayload.edges] : [];
+
+    // Upsert P01 <-> P13 with the exact traced road waypoints so Main Gate -> Mechanical stays on the road
+    if (nodeIds.has("P01") && nodeIds.has("P13")) {
+        edges = edges.filter(
+            e => !((e.from === "P01" && e.to === "P13") || (e.from === "P13" && e.to === "P01"))
+        );
+        edges.unshift({
+            from: "P01",
+            to: "P13",
+            road: "Main Gate to Mechanical Department Road",
+            bidirectional: true,
+            waypoints: MAIN_TO_MECH_WAYPOINTS
+        });
+    }
 
     // Guarantee direct P06 <-> P04 road edge so Ambedkar Park routes stay on the road without entering P12
     if (nodeIds.has("P06") && nodeIds.has("P04")) {
@@ -207,7 +229,7 @@ function ensureRequiredGraphEdges(graphPayload) {
         }
     }
 
-    return { ...graphPayload, edges };
+    return { ...graphPayload, nodes, edges };
 }
 
 function ensureNavGraph() {
