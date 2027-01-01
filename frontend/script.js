@@ -78,15 +78,31 @@ document.querySelectorAll('#availability-section-view input[type="text"]').forEa
 
 const campusLocations = [];
 
-const DEFAULT_MAIN_TO_MECH_GRAPH = {
+const DEFAULT_CAMPUS_GRAPH = {
     nodes: [
-        { id: "MAIN_GATE", lat: 12.9642879, lng: 77.5052401, isDestination: true, roadEnd: "Main Gate" },
-        { id: "MECH_DEPT", lat: 12.9641749, lng: 77.5062241, isDestination: true, roadEnd: "Mechanical Department" }
+        { id: "P01", lat: 12.9642879, lng: 77.5052401, isDestination: true, roadEnd: "Main Gate" },
+        { id: "P02", lat: 12.9642866, lng: 77.5052441, isDestination: true, roadEnd: "Entrance Junction" },
+        { id: "P03", lat: 12.9626242, lng: 77.5052079, isDestination: true, roadEnd: "South Exit Road" },
+        { id: "P04", lat: 12.9630176, lng: 77.5056686, isDestination: true, roadEnd: "Auditorium South Road" },
+        { id: "P05", lat: 12.9650172, lng: 77.5060169, isDestination: true, roadEnd: "Indoor Stadium Road" },
+        { id: "P06", lat: 12.9633035, lng: 77.5055395, isDestination: true, roadEnd: "West Campus Road" },
+        { id: "P07", lat: 12.9635067, lng: 77.5054201, isDestination: true, roadEnd: "West Campus Road" },
+        { id: "P08", lat: 12.9646245, lng: 77.5064914, isDestination: true, roadEnd: "Girls Hostel Road" },
+        { id: "P09", lat: 12.9628748, lng: 77.5063780, isDestination: true, roadEnd: "Balachandra Layout Road" },
+        { id: "P10", lat: 12.9645921, lng: 77.5054094, isDestination: true, roadEnd: "North Perimeter Road" },
+        { id: "P11", lat: 12.9652894, lng: 77.5055486, isDestination: true, roadEnd: "North Perimeter Road" },
+        { id: "P12", lat: 12.9633218, lng: 77.5056133, isDestination: true, roadEnd: "Auditorium Front Road" },
+        { id: "P13", lat: 12.9641749, lng: 77.5062241, isDestination: true, roadEnd: "Mechanical Department" },
+        { id: "P14", lat: 12.9642399, lng: 77.5059355, isDestination: true, roadEnd: "Girls Hostel Road" },
+        { id: "P15", lat: 12.9638759, lng: 77.5069949, isDestination: true, roadEnd: "PVP Road South" },
+        { id: "P16", lat: 12.9643830, lng: 77.5053689, isDestination: true, roadEnd: "Entrance Junction" },
+        { id: "P17", lat: 12.9649836, lng: 77.5074067, isDestination: true, roadEnd: "PVP Road" },
+        { id: "P18", lat: 12.9643481, lng: 77.5071579, isDestination: true, roadEnd: "PVP Road South" }
     ],
     edges: [
         {
-            from: "MAIN_GATE",
-            to: "MECH_DEPT",
+            from: "P01",
+            to: "P13",
             road: "Main Gate to Mechanical Department Road",
             bidirectional: true,
             waypoints: [
@@ -94,7 +110,25 @@ const DEFAULT_MAIN_TO_MECH_GRAPH = {
                 [12.9642213, 77.5056263],
                 [12.9641576, 77.5061236]
             ]
-        }
+        },
+        { from: "P01", to: "P02", road: "Main Entrance Road", bidirectional: true, waypoints: [] },
+        { from: "P02", to: "P16", road: "Entrance Junction", bidirectional: true, waypoints: [] },
+        { from: "P16", to: "P10", road: "North Perimeter Road", bidirectional: true, waypoints: [] },
+        { from: "P10", to: "P11", road: "North Perimeter Road", bidirectional: true, waypoints: [] },
+        { from: "P11", to: "P05", road: "Indoor Stadium Road", bidirectional: true, waypoints: [] },
+        { from: "P16", to: "P14", road: "Girls Hostel Road", bidirectional: true, waypoints: [] },
+        { from: "P14", to: "P13", road: "Girls Hostel Road", bidirectional: true, waypoints: [] },
+        { from: "P13", to: "P08", road: "Girls Hostel Road", bidirectional: true, waypoints: [] },
+        { from: "P08", to: "P17", road: "PVP Road North", bidirectional: true, waypoints: [] },
+        { from: "P17", to: "P18", road: "PVP Road", bidirectional: true, waypoints: [] },
+        { from: "P18", to: "P15", road: "PVP Road South", bidirectional: true, waypoints: [] },
+        { from: "P15", to: "P09", road: "Balachandra Layout Road", bidirectional: true, waypoints: [] },
+        { from: "P09", to: "P04", road: "Auditorium South Road", bidirectional: true, waypoints: [] },
+        { from: "P04", to: "P03", road: "South Exit Road", bidirectional: true, waypoints: [] },
+        { from: "P04", to: "P12", road: "Auditorium Front Road", bidirectional: true, waypoints: [] },
+        { from: "P12", to: "P06", road: "Auditorium Front Road", bidirectional: true, waypoints: [] },
+        { from: "P06", to: "P07", road: "West Campus Road", bidirectional: true, waypoints: [] },
+        { from: "P07", to: "P02", road: "West Campus Road", bidirectional: true, waypoints: [] }
     ]
 };
 
@@ -107,7 +141,7 @@ let allRooms = [];
 let timetableData = null;
 
 const locationMarkers = new Map();
-let rawCampusGraph = DEFAULT_MAIN_TO_MECH_GRAPH;
+let rawCampusGraph = DEFAULT_CAMPUS_GRAPH;
 let navGraph = null;
 let currentRouteLine = null;
 let liveRouteLine = null;
@@ -314,8 +348,19 @@ async function loadLocations() {
 // =====================================
 
 const LOCATION_NODE_MAP = {
-    "main gate": "MAIN_GATE",
-    "mechanical department": "MECH_DEPT"
+    "main gate": "P01",
+    "college canteen": "P02",
+    "student parking": "P02",
+    "central library": "P10",
+    "indoor stadium": "P05",
+    "college ground": "P08",
+    "boys hostel": "P17",
+    "mechanical department": "P13",
+    "ise department": "P15",
+    "cse department": "P09",
+    "dr ait auditorium": "P12",
+    "ambedkar park": "P06",
+    "ambedkar statue": "P03"
 };
 
 function findMapLocation(databaseName) {
@@ -1384,8 +1429,8 @@ async function loadGraph() {
         const responseData = await response.json();
         if (responseData.status === "success" && responseData.data) {
             const incoming = responseData.data;
-            const hasMainToMech = Array.isArray(incoming.nodes) && incoming.nodes.some(n => n.id === "MAIN_GATE");
-            rawCampusGraph = hasMainToMech ? incoming : DEFAULT_MAIN_TO_MECH_GRAPH;
+            const hasNodes = Array.isArray(incoming.nodes) && incoming.nodes.length > 0;
+            rawCampusGraph = hasNodes ? incoming : DEFAULT_CAMPUS_GRAPH;
             navGraph = null;
             ensureNavGraph();
             if (activeDestinationName) renderRouteDetails();
