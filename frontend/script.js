@@ -92,11 +92,12 @@ const FALLBACK_BUILDING_LOCATIONS = [
     { name: "CSE Department", type: "Department", building: "CSE Block", latitude: 12.963209, longitude: 77.506152, description: "Computer Science and Engineering Department" }
 ];
 
-// CSE Department stops at P12 (exact same road-end stop as Dr AIT Auditorium)
+// CSE Department and ISE Department stop at P12 (exact same road-end stop as Dr AIT Auditorium)
 const ROAD_END_NODE_OVERRIDES = {
     "main gate": "P01",
     "dr ait auditorium": "P12",
     "cse department": "P12",
+    "ise department": "P12",
     "mechanical department": "P13"
 };
 
@@ -714,7 +715,7 @@ async function drawLiveStartPathOnMap(userCoords, startNodeId, goalDoc, route) {
     const goalBuildingLatLng = getBuildingLatLng(goalDoc);
     const roadEndCoord = navGraph.nodes.get(route.destinationNodeId);
 
-    // 1. Solid teal line trimmed right at the road-end stop (P12 for CSE & Auditorium)
+    // 1. Solid teal line trimmed right at the road-end stop (P12 for Auditorium, CSE & ISE)
     const routeCoords = trimCoordsAtStop(route.coords, roadEndCoord);
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
@@ -828,7 +829,7 @@ async function drawPathOnMap(startDoc, goalDoc, route) {
         }
     }
 
-    // 2. Solid teal line trimmed right at the road-end stop (P12 for CSE & Auditorium)
+    // 2. Solid teal line trimmed right at the road-end stop (P12 for Auditorium, CSE & ISE)
     const routeCoords = trimCoordsAtStop(route.coords, roadEndCoord);
     currentRouteLine = L.polyline(routeCoords, {
         pane: "routePane",
